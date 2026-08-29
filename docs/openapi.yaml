@@ -1,0 +1,446 @@
+openapi: 3.1.0
+info:
+  title: Rentora REST API
+  version: 1.0.0
+  description: API multiempresa para web y aplicaciones móviles. Importes en unidad menor y fechas ISO 8601.
+servers:
+  - url: https://api.rentora.example/v1
+security:
+  - bearerAuth: []
+tags:
+  - { name: Auth }
+  - { name: Properties }
+  - { name: Tenants }
+  - { name: Leases }
+  - { name: Billing }
+  - { name: Payments }
+  - { name: Tickets }
+  - { name: Reports }
+  - { name: Settings }
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Iniciar sesión y emitir tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                device_name: { type: string }
+      responses:
+        '200':
+          description: Sesión creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotar refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties: { refresh_token: { type: string } }
+      responses:
+        '200':
+          description: Tokens rotados
+          content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Perfil y permisos del usuario actual
+      responses:
+        '200': { description: Usuario, rol, permisos y organización }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /properties:
+    get:
+      tags: [Properties]
+      summary: Listar propiedades
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+        - { in: query, name: status, schema: { type: string, enum: [available, rented, maintenance] } }
+        - { in: query, name: search, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/PropertyCollection' }
+    post:
+      tags: [Properties]
+      summary: Crear propiedad
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } }
+      responses:
+        '201': { description: Propiedad creada, content: { application/json: { schema: { $ref: '#/components/schemas/Property' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /properties/{propertyId}:
+    parameters:
+      - { $ref: '#/components/parameters/PropertyId' }
+    get:
+      tags: [Properties]
+      summary: Ver propiedad, contrato vigente e historial
+      responses:
+        '200': { description: Detalle de propiedad, content: { application/json: { schema: { $ref: '#/components/schemas/Property' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Properties]
+      summary: Actualizar propiedad
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } } }
+      responses: { '200': { description: Propiedad actualizada }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /properties/{propertyId}/documents:
+    parameters: [{ $ref: '#/components/parameters/PropertyId' }]
+    post:
+      tags: [Properties]
+      summary: Solicitar carga firmada de fotografía o documento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, mime_type, size_bytes]
+              properties:
+                name: { type: string }
+                mime_type: { type: string }
+                size_bytes: { type: integer }
+                type: { type: string, enum: [photo, deed, certificate, inventory, other] }
+      responses: { '201': { description: URL firmada y registro de documento } }
+  /tenants:
+    get:
+      tags: [Tenants]
+      summary: Listar inquilinos y saldo actual
+      parameters: [{ $ref: '#/components/parameters/Page' }, { in: query, name: status, schema: { type: string } }]
+      responses: { '200': { description: Colección paginada de inquilinos } }
+    post:
+      tags: [Tenants]
+      summary: Crear perfil e invitar inquilino
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                preferred_channel: { type: string, enum: [email, whatsapp, sms] }
+      responses: { '201': { description: Inquilino invitado }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /tenants/{tenantId}/ledger:
+    get:
+      tags: [Tenants]
+      summary: Historial de facturas, pagos y saldo
+      parameters: [{ in: path, name: tenantId, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Extracto del inquilino } }
+  /leases:
+    get:
+      tags: [Leases]
+      summary: Listar contratos
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { in: query, name: status, schema: { type: string, enum: [draft, active, expired, terminated] } }
+        - { in: query, name: expiring_before, schema: { type: string, format: date } }
+      responses: { '200': { description: Colección paginada de contratos } }
+    post:
+      tags: [Leases]
+      summary: Crear contrato en borrador
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LeaseInput' } } }
+      responses: { '201': { description: Contrato creado }, '409': { description: La propiedad ya tiene un contrato activo }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /leases/{leaseId}:
+    get:
+      tags: [Leases]
+      summary: Obtener contrato
+      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
+      responses: { '200': { description: Contrato y documentos }, '404': { $ref: '#/components/responses/NotFound' } }
+  /leases/{leaseId}/activate:
+    post:
+      tags: [Leases]
+      summary: Activar contrato firmado
+      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
+      responses: { '200': { description: Contrato activo y propiedad alquilada }, '409': { description: Estado o solapamiento inválido } }
+  /leases/{leaseId}/renew:
+    post:
+      tags: [Leases]
+      summary: Crear renovación enlazada
+      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LeaseInput' } } } }
+      responses: { '201': { description: Renovación en borrador } }
+  /leases/{leaseId}/document:
+    post:
+      tags: [Leases]
+      summary: Generar contrato PDF con la plantilla vigente
+      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
+      responses: { '202': { description: Generación encolada } }
+  /invoices:
+    get:
+      tags: [Billing]
+      summary: Listar recibos de renta
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { in: query, name: status, schema: { type: string, enum: [pending, paid, overdue, void] } }
+        - { in: query, name: property_id, schema: { type: string, format: uuid } }
+        - { in: query, name: period, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses: { '200': { description: Colección paginada de recibos } }
+  /invoices/{invoiceId}/receipt:
+    get:
+      tags: [Billing]
+      summary: Descargar recibo PDF
+      parameters: [{ in: path, name: invoiceId, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '302': { description: Redirección temporal a URL firmada }
+        '409': { description: El recibo aún no está disponible }
+  /payments:
+    post:
+      tags: [Payments]
+      summary: Registrar pago manual
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PaymentInput' } } }
+      responses: { '201': { description: Pago registrado }, '409': { description: Operación duplicada o saldo insuficiente }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /payments/intents:
+    post:
+      tags: [Payments]
+      summary: Crear intención en pasarela
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id, provider]
+              properties:
+                invoice_id: { type: string, format: uuid }
+                provider: { type: string, enum: [stripe, mercadopago, paypal] }
+                return_url: { type: string, format: uri }
+      responses: { '201': { description: Intención y client secret } }
+  /webhooks/payments/{provider}:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Recibir evento firmado de pasarela
+      parameters: [{ in: path, name: provider, required: true, schema: { type: string } }]
+      responses: { '202': { description: Evento aceptado }, '400': { description: Firma inválida } }
+  /tickets:
+    get:
+      tags: [Tickets]
+      summary: Listar tickets accesibles por rol
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: priority, schema: { type: string } }
+      responses: { '200': { description: Colección paginada de tickets } }
+    post:
+      tags: [Tickets]
+      summary: Crear queja, sugerencia o incidencia
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TicketInput' } } }
+      responses: { '201': { description: Ticket creado }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /tickets/{ticketId}/messages:
+    post:
+      tags: [Tickets]
+      summary: Añadir mensaje al ticket
+      parameters: [{ in: path, name: ticketId, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 10000 }
+                attachment_ids: { type: array, items: { type: string, format: uuid } }
+      responses: { '201': { description: Mensaje añadido } }
+  /tickets/{ticketId}/status:
+    patch:
+      tags: [Tickets]
+      summary: Cambiar estado o asignación
+      parameters: [{ in: path, name: ticketId, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [open, in_progress, waiting, resolved, closed] }
+                assigned_to: { type: [string, 'null'], format: uuid }
+      responses: { '200': { description: Ticket actualizado } }
+  /reports/cash-flow:
+    get:
+      tags: [Reports]
+      summary: Flujo de caja por propiedad y consolidado
+      parameters:
+        - { in: query, name: from, required: true, schema: { type: string, format: date } }
+        - { in: query, name: to, required: true, schema: { type: string, format: date } }
+        - { in: query, name: property_id, schema: { type: string, format: uuid } }
+      responses: { '200': { description: Series de ingresos, gastos y flujo neto } }
+  /reports/occupancy:
+    get:
+      tags: [Reports]
+      summary: Ocupación, vacancia y rotación
+      responses: { '200': { description: KPIs y detalle por propiedad } }
+  /reports/export:
+    post:
+      tags: [Reports]
+      summary: Encolar exportación CSV, XLSX o PDF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [report, format]
+              properties:
+                report: { type: string, enum: [cash_flow, profitability, occupancy, arrears, maintenance, leases] }
+                format: { type: string, enum: [csv, xlsx, pdf] }
+                filters: { type: object, additionalProperties: true }
+      responses: { '202': { description: Exportación encolada y URL de estado } }
+  /settings:
+    get:
+      tags: [Settings]
+      summary: Obtener configuración efectiva
+      responses: { '200': { description: Marca, localización, fiscalidad, pagos y notificaciones } }
+    patch:
+      tags: [Settings]
+      summary: Actualizar configuración global
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { '200': { description: Configuración versionada }, '422': { $ref: '#/components/responses/ValidationError' } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page: { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+    PerPage: { in: query, name: per_page, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    PropertyId: { in: path, name: propertyId, required: true, schema: { type: string, format: uuid } }
+    LeaseId: { in: path, name: leaseId, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 16, maxLength: 160 } }
+  responses:
+    Unauthorized: { description: Token ausente, inválido o expirado }
+    NotFound: { description: Recurso inexistente o fuera de la organización }
+    RateLimited: { description: Límite de solicitudes excedido }
+    ValidationError:
+      description: Datos inválidos
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PropertyCollection:
+      description: Colección paginada
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { type: array, items: { $ref: '#/components/schemas/Property' } }
+              meta: { $ref: '#/components/schemas/Pagination' }
+  schemas:
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in, token_type]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, example: 900 }
+        token_type: { type: string, const: Bearer }
+    Pagination:
+      type: object
+      properties:
+        current_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        last_page: { type: integer }
+    Property:
+      type: object
+      required: [id, code, name, type, status, address]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [house, apartment, commercial] }
+        status: { type: string, enum: [available, rented, maintenance] }
+        address: { type: object, additionalProperties: true }
+        features: { type: array, items: { type: string } }
+        current_lease: { type: [object, 'null'] }
+        documents: { type: array, items: { type: object } }
+    PropertyInput:
+      type: object
+      required: [code, name, type, address_line, city, country]
+      properties:
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 160 }
+        type: { type: string, enum: [house, apartment, commercial] }
+        address_line: { type: string }
+        city: { type: string }
+        region: { type: string }
+        postal_code: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+        bedrooms: { type: integer, minimum: 0 }
+        bathrooms: { type: number, minimum: 0 }
+        area_m2: { type: number, minimum: 0 }
+        features: { type: array, items: { type: string } }
+    LeaseInput:
+      type: object
+      required: [property_id, tenant_id, start_date, end_date, monthly_rent_minor, currency]
+      properties:
+        property_id: { type: string, format: uuid }
+        tenant_id: { type: string, format: uuid }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        monthly_rent_minor: { type: integer, minimum: 0 }
+        deposit_minor: { type: integer, minimum: 0 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        billing_day: { type: integer, minimum: 1, maximum: 28 }
+        tax_rate: { type: number, minimum: 0 }
+        late_fee: { type: object, additionalProperties: true }
+        terms: { type: object, additionalProperties: true }
+    PaymentInput:
+      type: object
+      required: [invoice_id, amount_minor, paid_at, method]
+      properties:
+        invoice_id: { type: string, format: uuid }
+        amount_minor: { type: integer, minimum: 1 }
+        paid_at: { type: string, format: date-time }
+        method: { type: string, enum: [cash, bank_transfer, card, direct_debit, gateway] }
+        reference: { type: string }
+        notes: { type: string }
+    TicketInput:
+      type: object
+      required: [property_id, type, subject, description]
+      properties:
+        property_id: { type: string, format: uuid }
+        type: { type: string, enum: [complaint, suggestion, maintenance] }
+        subject: { type: string, maxLength: 220 }
+        description: { type: string, maxLength: 10000 }
+        priority: { type: string, enum: [low, medium, high, urgent] }
+        attachment_ids: { type: array, items: { type: string, format: uuid } }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
