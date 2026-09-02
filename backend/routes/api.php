@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CalendarEventController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\ExpenseController;
@@ -31,6 +32,10 @@ Route::prefix('v1')->group(function () {
         Route::patch('auth/me/profile', [AuthController::class, 'updateMyProfile']);
         Route::patch('auth/me/password', [AuthController::class, 'changePassword']);
         Route::get('dashboard', DashboardController::class);
+        Route::get('calendar-events', [CalendarEventController::class, 'index']);
+        Route::post('calendar-events', [CalendarEventController::class, 'store']);
+        Route::patch('calendar-events/{event}', [CalendarEventController::class, 'update']);
+        Route::delete('calendar-events/{event}', [CalendarEventController::class, 'destroy']);
         Route::get('settings', [SettingsController::class, 'show']);
         Route::put('settings', [SettingsController::class, 'update']);
         Route::get('audit-logs', [AuditLogController::class, 'index']);

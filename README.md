@@ -29,6 +29,7 @@ Rentora esta compuesta por un panel web React y una API REST en Laravel. La sepa
 - Registro de pagos manuales, recibos descargables y estados pendiente, pagado y atrasado.
 - Registro de gastos y flujo de caja por propiedad y consolidado.
 - Tickets de mantenimiento, quejas y sugerencias con prioridad, responsables, mensajes, presupuesto, evidencia y costo final.
+- Calendario mensual por rol con rentas y vencimientos de contrato automáticos, además de visitas, inspecciones, mantenimientos y recordatorios manuales.
 - Gestion de documentos asociados a contratos, propiedades e inquilinos.
 
 ### Paneles y experiencia de usuario
@@ -207,6 +208,7 @@ Autenticacion: `Authorization: Bearer <jwt>` en los endpoints protegidos.
 | Tickets | `GET|POST /tickets`, `GET|PATCH /tickets/{id}`, `POST /tickets/{id}/messages` |
 | Documentos | `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}` |
 | Reportes | `GET /dashboard`, `GET /reports/financial.csv` |
+| Calendario | `GET /calendar-events`, `POST /calendar-events`, `PATCH|DELETE /calendar-events/{id}` |
 | Sistema | `GET|PUT /settings`, `GET /notifications`, `PATCH /notifications/{id}/read`, `GET /audit-logs` |
 | Invitaciones | `GET|POST /invitations`, `DELETE /invitations/{id}`, `POST /invitations/accept` |
 

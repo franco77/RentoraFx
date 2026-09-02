@@ -95,6 +95,46 @@ export type ApiNotification = {
   user: { id: string; name: string; email: string; role: AuthUser["role"] };
 };
 
+export type CalendarEventType =
+  | "inspection"
+  | "visit"
+  | "maintenance"
+  | "reminder"
+  | "other"
+  | "rent_due"
+  | "lease_expiry";
+
+export type ApiCalendarEvent = {
+  id: string;
+  source: "manual" | "automatic";
+  editable: boolean;
+  title: string;
+  description?: string | null;
+  type: CalendarEventType;
+  status: "scheduled" | "completed" | "cancelled" | "pending" | "overdue" | "partial" | "active" | "renewal_draft";
+  visibility: "managers" | "tenant";
+  color?: string | null;
+  starts_at: string;
+  ends_at?: string | null;
+  all_day: boolean;
+  property?: { id: string; code: string; name: string } | null;
+  tenant?: { id: string; name: string } | null;
+};
+
+export type CalendarEventPayload = {
+  title: string;
+  description?: string;
+  type: Exclude<CalendarEventType, "rent_due" | "lease_expiry">;
+  status?: "scheduled" | "completed" | "cancelled";
+  visibility: "managers" | "tenant";
+  color?: string;
+  property_id?: string;
+  tenant_id?: string;
+  starts_at: string;
+  ends_at?: string;
+  all_day: boolean;
+};
+
 export type FinancialReportFilters = {
   from?: string;
   to?: string;
@@ -506,6 +546,41 @@ export function getDashboard(
   token: string,
 ): Promise<{ data: DashboardSummary }> {
   return request<{ data: DashboardSummary }>("/dashboard", {}, token);
+}
+
+export function getCalendarEvents(
+  token: string,
+  range: { from: string; to: string },
+): Promise<{ data: ApiCalendarEvent[] }> {
+  const params = new URLSearchParams(range);
+  return request<{ data: ApiCalendarEvent[] }>(`/calendar-events?${params}`, {}, token);
+}
+
+export function createCalendarEvent(
+  token: string,
+  payload: CalendarEventPayload,
+): Promise<{ data: ApiCalendarEvent }> {
+  return request<{ data: ApiCalendarEvent }>(
+    "/calendar-events",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateCalendarEvent(
+  token: string,
+  eventId: string,
+  payload: Partial<CalendarEventPayload>,
+): Promise<{ data: ApiCalendarEvent }> {
+  return request<{ data: ApiCalendarEvent }>(
+    `/calendar-events/${eventId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteCalendarEvent(token: string, eventId: string): Promise<null> {
+  return request<null>(`/calendar-events/${eventId}`, { method: "DELETE" }, token);
 }
 
 export function saveSettings(

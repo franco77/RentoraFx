@@ -7,6 +7,8 @@ import {
   BarChart3,
   Bell,
   Building2,
+  CalendarDays,
+  ChevronLeft,
   Check,
   ChevronRight,
   CircleDollarSign,
@@ -50,6 +52,7 @@ import TicketFormModal from "./TicketFormModal";
 import TicketDetailModal from "./TicketDetailModal";
 import TenantSelfProfileModal from "./TenantSelfProfileModal";
 import ChangePasswordModal from "./ChangePasswordModal";
+import CalendarEventModal from "./CalendarEventModal";
 import type {
   ApiAuditLog,
   ApiContract,
@@ -60,6 +63,8 @@ import type {
   ApiTenant,
   ApiTicket,
   ApiInvitation,
+  ApiCalendarEvent,
+  CalendarEventPayload,
   PaymentPayload,
   TicketPayload,
   TicketUpdatePayload,
@@ -84,6 +89,7 @@ type PageKey =
   | "documentos"
   | "pagos"
   | "tickets"
+  | "calendario"
   | "reportes"
   | "configuracion";
 
@@ -94,6 +100,7 @@ type RentalDashboardProps = {
   contracts: ApiContract[] | null;
   documents: ApiDocument[] | null;
   tickets: ApiTicket[] | null;
+  calendarEvents: ApiCalendarEvent[] | null;
   expenses: ApiExpense[] | null;
   auditLogs: ApiAuditLog[] | null;
   notifications: ApiNotification[] | null;
@@ -141,6 +148,10 @@ type RentalDashboardProps = {
     body: string,
     internal: boolean,
   ) => Promise<void>;
+  onCreateCalendarEvent: (payload: CalendarEventPayload) => Promise<void>;
+  onUpdateCalendarEvent: (eventId: string, payload: CalendarEventPayload) => Promise<void>;
+  onDeleteCalendarEvent: (eventId: string) => Promise<void>;
+  onLoadCalendarEvents: (range: { from: string; to: string }) => Promise<void>;
   onUpdateMyProfile: (payload: TenantSelfProfilePayload) => Promise<void>;
   onChangePassword: (payload: { current_password: string; password: string; password_confirmation: string }) => Promise<void>;
   onCreateInvitation: (payload: { name: string; email: string; role: "owner" | "tenant" }) => Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }>;
@@ -165,6 +176,7 @@ const navigation: {
   { key: "documentos", label: "Documentos", icon: FileText },
   { key: "pagos", label: "Cobros y pagos", icon: WalletCards },
   { key: "tickets", label: "Mantenimiento", icon: Wrench },
+  { key: "calendario", label: "Calendario", icon: CalendarDays },
   { key: "reportes", label: "Reportes", icon: BarChart3 },
 ];
 
@@ -213,6 +225,12 @@ const pageTitles: Record<
     title: "Mantenimiento",
     description: "Incidencias, prioridades, proveedores y seguimiento.",
     action: "Nuevo ticket",
+  },
+  calendario: {
+    eyebrow: "Planificación",
+    title: "Calendario",
+    description: "Rentas, vencimientos, visitas y mantenimientos en una sola agenda.",
+    action: "Nuevo evento",
   },
   reportes: {
     eyebrow: "Inteligencia financiera",
@@ -669,6 +687,114 @@ function TenantPortalView({
       <article className="content-card tenant-ticket-summary mt-3"><div className="section-head"><div><span>SEGUIMIENTO</span><h3>Solicitudes recientes</h3></div><button className="link-button" onClick={() => go("tickets")}>Ver todas</button></div>{tickets === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : openTickets.length ? openTickets.slice(0, 3).map((ticket) => <button key={ticket.id} onClick={() => go("tickets")}><span className="attention-icon blue"><Wrench size={15} /></span><div><strong>{ticket.subject}</strong><small>{ticket.property.name} · {ticket.code}</small></div><Status value={ticket.status === "open" ? "Pendiente" : "En proceso"} /><ChevronRight size={15} /></button>) : <div className="table-empty compact"><TicketCheck size={24} /><strong>No tienes solicitudes abiertas</strong></div>}</article>
     </div>
   );
+}
+
+const calendarTypeMeta: Record<ApiCalendarEvent["type"], { label: string; color: string }> = {
+  inspection: { label: "Inspección", color: "#7c5ce0" },
+  visit: { label: "Visita", color: "#169a8f" },
+  maintenance: { label: "Mantenimiento", color: "#e77738" },
+  reminder: { label: "Recordatorio", color: "#3874ff" },
+  other: { label: "Otro", color: "#6d7785" },
+  rent_due: { label: "Renta", color: "#3874ff" },
+  lease_expiry: { label: "Contrato", color: "#f0a43a" },
+};
+
+const calendarMonths = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const calendarWeekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+function calendarDateKey(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function monthRange(cursor: Date) {
+  const start = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const end = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+  const toKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return { from: toKey(start), to: toKey(end) };
+}
+
+function CalendarView({
+  user,
+  events,
+  onEdit,
+  onLoad,
+}: {
+  user: AuthUser;
+  events: ApiCalendarEvent[] | null;
+  onEdit: (event: ApiCalendarEvent) => void;
+  onLoad: (range: { from: string; to: string }) => Promise<void>;
+}) {
+  const [cursor, setCursor] = useState(() => new Date());
+  const [selected, setSelected] = useState<ApiCalendarEvent | null>(null);
+  const range = useMemo(() => monthRange(cursor), [cursor]);
+  const canManage = user.role === "admin" || user.role === "owner";
+  const today = calendarDateKey(new Date());
+
+  useEffect(() => { void onLoad(range); }, [onLoad, range]);
+
+  const eventsByDay = useMemo(() => (events ?? []).reduce<Record<string, ApiCalendarEvent[]>>((grouped, event) => {
+    const key = calendarDateKey(event.starts_at);
+    (grouped[key] ??= []).push(event);
+    return grouped;
+  }, {}), [events]);
+  const days = useMemo(() => {
+    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+    return Array.from({ length: Math.ceil((offset + lastDay) / 7) * 7 }, (_, index) => {
+      const number = index - offset + 1;
+      return number >= 1 && number <= lastDay ? new Date(cursor.getFullYear(), cursor.getMonth(), number) : null;
+    });
+  }, [cursor]);
+  const upcoming = [...(events ?? [])]
+    .filter((event) => event.starts_at >= new Date().toISOString())
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .slice(0, 5);
+
+  const changeMonth = (delta: number) => setCursor((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+
+  return <section className="calendar-layout">
+    <div className="calendar-card">
+      <div className="calendar-toolbar">
+        <div><span>AGENDA OPERATIVA</span><h2>{calendarMonths[cursor.getMonth()]} {cursor.getFullYear()}</h2></div>
+        <div className="calendar-toolbar-actions"><button type="button" onClick={() => setCursor(new Date())}>Hoy</button><div><button type="button" aria-label="Mes anterior" onClick={() => changeMonth(-1)}><ChevronLeft size={17} /></button><button type="button" aria-label="Mes siguiente" onClick={() => changeMonth(1)}><ChevronRight size={17} /></button></div></div>
+      </div>
+      <div className="calendar-weekdays">{calendarWeekdays.map((day) => <span key={day}>{day}</span>)}</div>
+      <div className="calendar-grid">
+        {days.map((day, index) => {
+          if (!day) return <div className="calendar-day muted" key={`blank-${index}`} />;
+          const key = calendarDateKey(day);
+          const dayEvents = eventsByDay[key] ?? [];
+          return <div className={`calendar-day ${key === today ? "today" : ""}`} key={key}>
+            <span className="calendar-day-number">{day.getDate()}</span>
+            <div className="calendar-day-events">
+              {dayEvents.slice(0, 3).map((event) => {
+                const meta = calendarTypeMeta[event.type];
+                return <button key={event.id} type="button" className="calendar-event-chip" style={{ "--event-color": event.color || meta.color } as React.CSSProperties} onClick={() => {
+                  setSelected(event);
+                  if (canManage && event.editable) onEdit(event);
+                }} title={event.title}><i />{event.title}</button>;
+              })}
+              {dayEvents.length > 3 && <small>+{dayEvents.length - 3} más</small>}
+            </div>
+          </div>;
+        })}
+      </div>
+    </div>
+    <aside className="calendar-side">
+      <div className="calendar-side-card">
+        <div className="section-head compact"><div><span>PRÓXIMAMENTE</span><h2>Tu agenda</h2></div></div>
+        {events === null ? <p className="calendar-empty"><LoaderCircle className="spin" size={16} /> Cargando agenda…</p> : upcoming.length === 0 ? <p className="calendar-empty">No hay eventos próximos en este periodo.</p> : <div className="calendar-upcoming">{upcoming.map((event) => {
+          const meta = calendarTypeMeta[event.type];
+          return <button type="button" key={event.id} onClick={() => { setSelected(event); if (canManage && event.editable) onEdit(event); }}><span style={{ backgroundColor: event.color || meta.color }}>{new Date(event.starts_at).getDate()}<small>{new Date(event.starts_at).toLocaleDateString("es-ES", { month: "short" }).replace(".", "")}</small></span><div><strong>{event.title}</strong><small>{meta.label}{event.property ? ` · ${event.property.name}` : ""}</small></div></button>;
+        })}</div>}
+      </div>
+      <div className="calendar-side-card calendar-legend"><span>TIPOS DE EVENTO</span>{Object.entries(calendarTypeMeta).slice(0, 6).map(([key, item]) => <small key={key}><i style={{ backgroundColor: item.color }} />{item.label}</small>)}</div>
+      {selected && !selected.editable && <div className="calendar-side-card calendar-detail"><span>EVENTO AUTOMÁTICO</span><strong>{selected.title}</strong><p>{selected.description}</p><small>Este evento se actualiza desde los contratos o cobros; no requiere edición manual.</small></div>}
+      {user.role === "tenant" && <div className="calendar-note"><CalendarDays size={17} /><p>Solo ves eventos vinculados a tu alquiler. Para reprogramar una visita, abre un ticket.</p></div>}
+    </aside>
+  </section>;
 }
 
 function PropertiesView({
@@ -2305,6 +2431,7 @@ export default function RentalDashboard({
   contracts: liveContracts,
   documents: liveDocuments,
   tickets: liveTickets,
+  calendarEvents,
   expenses: liveExpenses,
   auditLogs,
   notifications,
@@ -2336,6 +2463,10 @@ export default function RentalDashboard({
   onUploadTicketEvidence,
   onDownloadTicketEvidence,
   onCreateTicketMessage,
+  onCreateCalendarEvent,
+  onUpdateCalendarEvent,
+  onDeleteCalendarEvent,
+  onLoadCalendarEvents,
   onUpdateMyProfile,
   onChangePassword,
   onCreateInvitation,
@@ -2368,6 +2499,7 @@ export default function RentalDashboard({
   const [expenseEditor, setExpenseEditor] = useState<ApiExpense | "new" | null>(null);
   const [ticketEditor, setTicketEditor] = useState(false);
   const [ticketDetail, setTicketDetail] = useState<ApiTicket | null>(null);
+  const [calendarEditor, setCalendarEditor] = useState<ApiCalendarEvent | "new" | null>(null);
   const [tenantProfileOpen, setTenantProfileOpen] = useState(false);
   const [passwordEditorOpen, setPasswordEditorOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -2386,7 +2518,7 @@ export default function RentalDashboard({
     };
   }, [globalSettings.appearance?.theme]);
   useEffect(() => {
-    if (user.role === "tenant" && !["panel", "pagos", "documentos", "tickets"].includes(page)) {
+    if (user.role === "tenant" && !["panel", "pagos", "documentos", "tickets", "calendario"].includes(page)) {
       setPage("panel");
       return;
     }
@@ -2533,6 +2665,22 @@ export default function RentalDashboard({
     setTicketEditor(false);
     notify("Ticket creado correctamente");
   };
+  const saveCalendarEvent = async (payload: CalendarEventPayload) => {
+    if (calendarEditor === "new") {
+      await onCreateCalendarEvent(payload);
+      notify("Evento programado correctamente");
+    } else if (calendarEditor) {
+      await onUpdateCalendarEvent(calendarEditor.id, payload);
+      notify("Evento actualizado correctamente");
+    }
+    setCalendarEditor(null);
+  };
+  const removeCalendarEvent = async () => {
+    if (!calendarEditor || calendarEditor === "new") return;
+    await onDeleteCalendarEvent(calendarEditor.id);
+    setCalendarEditor(null);
+    notify("Evento eliminado del calendario");
+  };
   const updateTicketDetail = async (
     payload: TicketUpdatePayload,
   ) => {
@@ -2573,7 +2721,7 @@ export default function RentalDashboard({
     notify("Notificaciones marcadas como leídas");
   };
   const visibleNavigation = user.role === "tenant"
-    ? navigation.filter((item) => ["panel", "pagos", "documentos", "tickets"].includes(item.key))
+    ? navigation.filter((item) => ["panel", "pagos", "documentos", "tickets", "calendario"].includes(item.key))
     : navigation;
   const menuBadges: Partial<Record<PageKey, number | null>> = {
     propiedades: liveProperties?.length ?? null,
@@ -2727,7 +2875,7 @@ export default function RentalDashboard({
                 </div>
               )}
             </div>
-            {page !== "documentos" && !(user.role === "tenant" && page !== "tickets") && <button
+            {page !== "documentos" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
               className="primary-action"
               onClick={() => {
                 if (page === "propiedades") setPropertyEditor("new");
@@ -2735,6 +2883,7 @@ export default function RentalDashboard({
                 else if (page === "contratos") setContractEditor("new");
                 else if (page === "pagos") setPaymentEditor(true);
                 else if (page === "tickets") setTicketEditor(true);
+                else if (page === "calendario") setCalendarEditor("new");
                 else if (page === "reportes") void exportFinancialReport();
                 else if (page === "configuracion")
                   notify("Configuración guardada correctamente");
@@ -2757,7 +2906,7 @@ export default function RentalDashboard({
             <span>{meta.eyebrow}</span>
             <h1>{meta.title}</h1>
           </div>
-          {page !== "documentos" && !(user.role === "tenant" && page !== "tickets") && <button
+          {page !== "documentos" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
             onClick={() =>
               page === "propiedades"
                 ? setPropertyEditor("new")
@@ -2769,7 +2918,9 @@ export default function RentalDashboard({
                       ? setPaymentEditor(true)
                       : page === "tickets"
                         ? setTicketEditor(true)
-                      : setModalOpen(true)
+                        : page === "calendario"
+                          ? setCalendarEditor("new")
+                          : setModalOpen(true)
             }
           >
             <Plus size={18} />
@@ -2828,6 +2979,7 @@ export default function RentalDashboard({
           {page === "tickets" && (
             <TicketsView data={liveTickets} onOpen={setTicketDetail} />
           )}
+          {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
           {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} onExport={exportFinancialReport} />}
           {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} />}
         </div>
@@ -2923,6 +3075,19 @@ export default function RentalDashboard({
               </button>
               <button
                 onClick={() => {
+                  go("calendario");
+                  setModalOpen(false);
+                  setCalendarEditor("new");
+                }}
+              >
+                <span>
+                  <CalendarDays size={20} />
+                </span>
+                <strong>Evento</strong>
+                <small>Visita, inspección o recordatorio</small>
+              </button>
+              <button
+                onClick={() => {
                   notify("Recibo PDF generado");
                   setModalOpen(false);
                 }}
@@ -2985,6 +3150,16 @@ export default function RentalDashboard({
           isTenant={user.role === "tenant"}
           onClose={() => setTicketEditor(false)}
           onSubmit={saveTicket}
+        />
+      )}
+      {calendarEditor && (
+        <CalendarEventModal
+          event={calendarEditor === "new" ? null : calendarEditor}
+          properties={liveProperties ?? []}
+          tenants={liveTenants ?? []}
+          onClose={() => setCalendarEditor(null)}
+          onSubmit={saveCalendarEvent}
+          onDelete={calendarEditor === "new" ? undefined : removeCalendarEvent}
         />
       )}
       {ticketDetail && (

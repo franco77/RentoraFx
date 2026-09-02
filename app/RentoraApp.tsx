@@ -14,6 +14,7 @@ import {
   ApiError,
   ApiContract,
   ApiAuditLog,
+  ApiCalendarEvent,
   ApiDocument,
   ApiExpense,
   ApiNotification,
@@ -27,6 +28,7 @@ import {
   DocumentPayload,
   SettingsPayload,
   ContractPayload,
+  CalendarEventPayload,
   ExpensePayload,
   FinancialReportFilters,
   PaymentPayload,
@@ -41,12 +43,14 @@ import {
   createExpense,
   createTicket,
   createContract,
+  createCalendarEvent,
   createTenant,
   deleteProperty,
   deleteDocument,
   deleteContract,
   deleteTenant,
   getDashboard,
+  getCalendarEvents,
   getAuditLogs,
   getDocuments,
   getSettings,
@@ -70,6 +74,7 @@ import {
   updateProperty,
   updateExpense,
   updateContract,
+  updateCalendarEvent,
   updateTenant,
   updateTicket,
   updateMyProfile,
@@ -80,6 +85,7 @@ import {
   ApiInvitation,
   createTicketMessage,
   deleteExpense,
+  deleteCalendarEvent,
 } from "./api";
 
 const STORAGE_KEY = "rentora_session";
@@ -91,6 +97,7 @@ export default function RentoraApp() {
   const [contracts, setContracts] = useState<ApiContract[] | null>(null);
   const [documents, setDocuments] = useState<ApiDocument[] | null>(null);
   const [tickets, setTickets] = useState<ApiTicket[] | null>(null);
+  const [calendarEvents, setCalendarEvents] = useState<ApiCalendarEvent[] | null>(null);
   const [expenses, setExpenses] = useState<ApiExpense[] | null>(null);
   const [auditLogs, setAuditLogs] = useState<ApiAuditLog[] | null>(null);
   const [notifications, setNotifications] = useState<ApiNotification[] | null>(null);
@@ -100,7 +107,11 @@ export default function RentoraApp() {
   const [booting, setBooting] = useState(true);
 
   const loadPortfolio = useCallback(async (token: string) => {
-    const [properties, tenants, contracts, documents, tickets, expenses, dashboard, settings, audits, notifications] =
+    const now = new Date();
+    const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const from = dateKey(new Date(now.getFullYear(), now.getMonth(), 1));
+    const to = dateKey(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const [properties, tenants, contracts, documents, tickets, expenses, dashboard, settings, audits, notifications, calendar] =
       await Promise.allSettled([
         getProperties(token),
         getTenants(token),
@@ -112,6 +123,7 @@ export default function RentoraApp() {
         getSettings(token),
         getAuditLogs(token),
         getNotifications(token),
+        getCalendarEvents(token, { from, to }),
       ]);
     setProperties(properties.status === "fulfilled" ? properties.value.data : []);
     setTenants(tenants.status === "fulfilled" ? tenants.value.data : []);
@@ -123,6 +135,7 @@ export default function RentoraApp() {
     setGlobalSettings(settings.status === "fulfilled" ? settings.value.data.settings : {});
     setAuditLogs(audits.status === "fulfilled" ? audits.value.data : []);
     setNotifications(notifications.status === "fulfilled" ? notifications.value.data : []);
+    setCalendarEvents(calendar.status === "fulfilled" ? calendar.value.data : []);
   }, []);
 
   const persist = (next: AuthSession | null) => {
@@ -327,6 +340,26 @@ export default function RentoraApp() {
     await loadPortfolio(session.access_token);
   };
 
+  const handleLoadCalendarEvents = useCallback(async (range: { from: string; to: string }) => {
+    const result = await getCalendarEvents(session.access_token, range);
+    setCalendarEvents(result.data);
+  }, [session.access_token]);
+
+  const handleCreateCalendarEvent = async (payload: CalendarEventPayload) => {
+    const result = await createCalendarEvent(session.access_token, payload);
+    setCalendarEvents((current) => [...(current ?? []), result.data].sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
+  };
+
+  const handleUpdateCalendarEvent = async (eventId: string, payload: CalendarEventPayload) => {
+    const result = await updateCalendarEvent(session.access_token, eventId, payload);
+    setCalendarEvents((current) => current?.map((event) => event.id === eventId ? result.data : event) ?? current);
+  };
+
+  const handleDeleteCalendarEvent = async (eventId: string) => {
+    await deleteCalendarEvent(session.access_token, eventId);
+    setCalendarEvents((current) => current?.filter((event) => event.id !== eventId) ?? current);
+  };
+
   const handleUpdateMyProfile = async (payload: TenantSelfProfilePayload) => {
     const result = await updateMyProfile(session.access_token, payload);
     persist({ ...session, user: result.data });
@@ -363,6 +396,7 @@ export default function RentoraApp() {
       contracts={contracts}
       documents={documents}
       tickets={tickets}
+      calendarEvents={calendarEvents}
       expenses={expenses}
       auditLogs={auditLogs}
       notifications={notifications}
@@ -397,6 +431,10 @@ export default function RentoraApp() {
       onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
       onExportFinancialReport={handleExportFinancialReport}
       onCreateTicketMessage={handleCreateTicketMessage}
+      onCreateCalendarEvent={handleCreateCalendarEvent}
+      onUpdateCalendarEvent={handleUpdateCalendarEvent}
+      onDeleteCalendarEvent={handleDeleteCalendarEvent}
+      onLoadCalendarEvents={handleLoadCalendarEvents}
       onUpdateMyProfile={handleUpdateMyProfile}
       onChangePassword={handleChangePassword}
       onCreateInvitation={handleCreateInvitation}
