@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Notification;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class NotificationController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['nullable', Rule::in(['queued', 'sent', 'failed'])],
+            'per_page' => ['nullable', 'integer', 'between:1,100'],
+        ]);
+        $query = $this->visibleQuery($request);
+        $query->when($data['status'] ?? null, fn (Builder $builder, string $status) => $builder->where('status', $status));
+
+        return response()->json($this->mapPaginator($query->latest('created_at')->paginate($data['per_page'] ?? 20)));
+    }
+
+    public function markRead(Request $request, Notification $notification): JsonResponse
+    {
+        $notification = $this->visibleQuery($request)->whereKey($notification->id)->firstOrFail();
+
+        if ($notification->read_at === null) {
+            $notification->forceFill(['read_at' => now()])->save();
+            $this->audit($request, 'notification.read', $notification->id, ['read_at' => $notification->read_at?->toIso8601String()]);
+        }
+
+        return response()->json(['data' => $this->mapNotification($notification)]);
+    }
+
+    public function markAllRead(Request $request): JsonResponse
+    {
+        $updated = $this->visibleQuery($request)->whereNull('read_at')->update(['read_at' => now()]);
+
+        if ($updated > 0) {
+            $this->audit($request, 'notification.read_all', null, ['updated' => $updated]);
+        }
+
+        return response()->json(['data' => ['updated' => $updated]]);
+    }
+
+    private function visibleQuery(Request $request): Builder
+    {
+        $user = $request->user();
+        $query = Notification::query()
+            ->where('organization_id', $user->organization_id)
+            ->with('user:id,name,email,role');
+
+        if ($user->role === 'tenant') {
+            $query->where('user_id', $user->id);
+        }
+
+        return $query;
+    }
+
+    private function mapPaginator(LengthAwarePaginator $paginator): array
+    {
+        return [
+            'current_page' => $paginator->currentPage(),
+            'data' => collect($paginator->items())->map(fn (Notification $notification) => $this->mapNotification($notification))->values(),
+            'per_page' => $paginator->perPage(),
+            'total' => $paginator->total(),
+            'last_page' => $paginator->lastPage(),
+        ];
+    }
+
+    private function mapNotification(Notification $notification): array
+    {
+        return [
+            'id' => $notification->id,
+            'channel' => $notification->channel,
+            'status' => $notification->status,
+            'payload' => $notification->payload,
+            'scheduled_at' => $notification->scheduled_at,
+            'sent_at' => $notification->sent_at,
+            'failed_at' => $notification->failed_at,
+            'read_at' => $notification->read_at,
+            'created_at' => $notification->created_at,
+            'user' => $notification->user,
+        ];
+    }
+
+    private function audit(Request $request, string $action, ?string $notificationId, array $after): void
+    {
+        DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $request->user()->organization_id,
+            'actor_id' => $request->user()->id,
+            'action' => $action,
+            'entity_type' => 'notification',
+            'entity_id' => $notificationId,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'after_data' => json_encode($after),
+            'correlation_id' => (string) Str::uuid(),
+            'created_at' => now(),
+        ]);
+    }
+}

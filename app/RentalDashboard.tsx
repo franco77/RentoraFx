@@ -3,75 +3,253 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
 import {
-  AlertTriangle, BarChart3, Bell, Building2, Check, ChevronDown, ChevronRight,
-  CircleDollarSign, Clock3, Download, FileSignature, FileText, Gauge, Headphones,
-  Home, KeyRound, LayoutDashboard, Menu, MessageSquareText, Moon, MoreHorizontal,
-  Plus, ReceiptText, Search, Settings, Sun, TicketCheck, TrendingDown, TrendingUp,
-  UserRound, UsersRound, WalletCards, Wrench, X,
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  Building2,
+  Check,
+  ChevronRight,
+  CircleDollarSign,
+  Clock3,
+  Download,
+  FileSignature,
+  FilePlus2,
+  FileText,
+  Gauge,
+  Headphones,
+  Home,
+  KeyRound,
+  LayoutDashboard,
+  LoaderCircle,
+  Menu,
+  MessageSquareText,
+  Moon,
+  Pencil,
+  Plus,
+  ReceiptText,
+  Search,
+  ShieldCheck,
+  Settings,
+  Sun,
+  TicketCheck,
+  TrendingDown,
+  TrendingUp,
+  Trash2,
+  UserRound,
+  UsersRound,
+  WalletCards,
+  Wrench,
+  X,
 } from "lucide-react";
+import PropertyFormModal from "./PropertyFormModal";
+import TenantFormModal from "./TenantFormModal";
+import ContractFormModal from "./ContractFormModal";
+import PaymentFormModal from "./PaymentFormModal";
+import ExpenseFormModal from "./ExpenseFormModal";
+import TicketFormModal from "./TicketFormModal";
+import TicketDetailModal from "./TicketDetailModal";
+import TenantSelfProfileModal from "./TenantSelfProfileModal";
+import ChangePasswordModal from "./ChangePasswordModal";
+import type {
+  ApiAuditLog,
+  ApiContract,
+  ApiDocument,
+  ApiExpense,
+  ApiNotification,
+  ApiProperty,
+  ApiTenant,
+  ApiTicket,
+  ApiInvitation,
+  PaymentPayload,
+  TicketPayload,
+  TicketUpdatePayload,
+  TenantSelfProfilePayload,
+  AuthUser,
+  DashboardSummary,
+  PropertyPayload,
+  ContractPayload,
+  DocumentPayload,
+  ExpensePayload,
+  FinancialReportFilters,
+  GlobalSettings,
+  SettingsPayload,
+  TenantPayload,
+} from "./api";
 
-type PageKey = "panel" | "propiedades" | "inquilinos" | "contratos" | "pagos" | "tickets" | "reportes" | "configuracion";
+type PageKey =
+  | "panel"
+  | "propiedades"
+  | "inquilinos"
+  | "contratos"
+  | "documentos"
+  | "pagos"
+  | "tickets"
+  | "reportes"
+  | "configuracion";
 
-const properties = [
-  { name: "Ático Gran Vía", type: "Apartamento", address: "Gran Vía 48, Madrid", tenant: "Carlos Mendoza", rent: "€1.250", status: "Alquilado", code: "GV-048" },
-  { name: "Piso Retiro", type: "Apartamento", address: "C. Ibiza 21, Madrid", tenant: "Lucía Torres", rent: "€1.080", status: "Alquilado", code: "RT-021" },
-  { name: "Local Malasaña", type: "Local", address: "C. Pez 14, Madrid", tenant: "Estudio Norte SL", rent: "€1.800", status: "Alquilado", code: "ML-014" },
-  { name: "Casa El Olivar", type: "Casa", address: "P.º del Olivar 7, Toledo", tenant: "Sin inquilino", rent: "€1.450", status: "Disponible", code: "OL-007" },
-  { name: "Loft Arganzuela", type: "Apartamento", address: "P.º Delicias 86, Madrid", tenant: "Javier Santos", rent: "€990", status: "Mantenimiento", code: "AR-086" },
-];
+type RentalDashboardProps = {
+  user: AuthUser;
+  properties: ApiProperty[] | null;
+  tenants: ApiTenant[] | null;
+  contracts: ApiContract[] | null;
+  documents: ApiDocument[] | null;
+  tickets: ApiTicket[] | null;
+  expenses: ApiExpense[] | null;
+  auditLogs: ApiAuditLog[] | null;
+  notifications: ApiNotification[] | null;
+  summary: DashboardSummary | null;
+  globalSettings: GlobalSettings;
+  onCreateProperty: (payload: PropertyPayload) => Promise<void>;
+  onUpdateProperty: (
+    propertyId: string,
+    payload: PropertyPayload,
+  ) => Promise<void>;
+  onDeleteProperty: (propertyId: string) => Promise<void>;
+  onCreateTenant: (payload: TenantPayload) => Promise<void>;
+  onUpdateTenant: (tenantId: string, payload: TenantPayload) => Promise<void>;
+  onDeleteTenant: (tenantId: string) => Promise<void>;
+  onCreateContract: (payload: ContractPayload) => Promise<void>;
+  onUpdateContract: (
+    contractId: string,
+    payload: ContractPayload,
+  ) => Promise<void>;
+  onDeleteContract: (contractId: string) => Promise<void>;
+  onCreateRenewalDraft: (contractId: string) => Promise<void>;
+  onActivateRenewal: (contractId: string) => Promise<void>;
+  onGenerateContractRents: (contractId: string) => Promise<string>;
+  onDownloadContract: (contract: ApiContract) => Promise<void>;
+  onUploadDocument: (payload: DocumentPayload) => Promise<void>;
+  onDeleteDocument: (documentId: string) => Promise<void>;
+  onDownloadDocument: (document: ApiDocument) => Promise<void>;
+  onCreatePayment: (payload: PaymentPayload) => Promise<void>;
+  onSaveSettings: (payload: SettingsPayload) => Promise<void>;
+  onCreateExpense: (payload: ExpensePayload) => Promise<void>;
+  onUpdateExpense: (
+    expenseId: string,
+    payload: ExpensePayload,
+  ) => Promise<void>;
+  onDeleteExpense: (expenseId: string) => Promise<void>;
+  onCreateTicket: (payload: TicketPayload) => Promise<void>;
+  onUpdateTicket: (
+    ticketId: string,
+    payload: TicketUpdatePayload,
+  ) => Promise<void>;
+  onUploadTicketEvidence: (ticketId: string, file: File) => Promise<void>;
+  onDownloadTicketEvidence: (documentId: string, name: string) => Promise<void>;
+  onCreateTicketMessage: (
+    ticketId: string,
+    body: string,
+    internal: boolean,
+  ) => Promise<void>;
+  onUpdateMyProfile: (payload: TenantSelfProfilePayload) => Promise<void>;
+  onChangePassword: (payload: { current_password: string; password: string; password_confirmation: string }) => Promise<void>;
+  onCreateInvitation: (payload: { name: string; email: string; role: "owner" | "tenant" }) => Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }>;
+  invitations: ApiInvitation[] | null;
+  onLoadInvitations: () => Promise<void>;
+  onRevokeInvitation: (id: string) => Promise<void>;
+  onMarkNotificationRead: (notificationId: string) => Promise<void>;
+  onMarkAllNotificationsRead: () => Promise<void>;
+  onExportFinancialReport: (filters?: FinancialReportFilters) => Promise<void>;
+  onLogout: () => void;
+};
 
-const tenants = [
-  { initials: "CM", name: "Carlos Mendoza", email: "carlos.mendoza@email.com", property: "Ático Gran Vía", since: "01/02/2025", balance: "€1.250", status: "Atrasado" },
-  { initials: "LT", name: "Lucía Torres", email: "lucia.torres@email.com", property: "Piso Retiro", since: "15/09/2024", balance: "€0", status: "Al día" },
-  { initials: "EN", name: "Estudio Norte SL", email: "admin@estudionorte.es", property: "Local Malasaña", since: "01/06/2023", balance: "€0", status: "Al día" },
-  { initials: "JS", name: "Javier Santos", email: "javier.santos@email.com", property: "Loft Arganzuela", since: "01/03/2026", balance: "€0", status: "Al día" },
-];
-
-const contracts = [
-  { code: "CTR-2025-018", property: "Ático Gran Vía", tenant: "Carlos Mendoza", period: "01/02/2025 — 31/01/2027", rent: "€1.250", status: "Activo" },
-  { code: "CTR-2024-011", property: "Piso Retiro", tenant: "Lucía Torres", period: "15/09/2024 — 14/09/2026", rent: "€1.080", status: "Vence pronto" },
-  { code: "CTR-2023-006", property: "Local Malasaña", tenant: "Estudio Norte SL", period: "01/06/2023 — 31/08/2026", rent: "€1.800", status: "Vence pronto" },
-  { code: "CTR-2026-021", property: "Loft Arganzuela", tenant: "Javier Santos", period: "01/03/2026 — 28/02/2028", rent: "€990", status: "Activo" },
-];
-
-const payments = [
-  { code: "REC-2608-084", tenant: "Carlos Mendoza", property: "Ático Gran Vía", due: "05 ago 2026", amount: "€1.250", method: "Transferencia", status: "Atrasado" },
-  { code: "REC-2608-083", tenant: "Lucía Torres", property: "Piso Retiro", due: "03 ago 2026", amount: "€1.080", method: "Domiciliación", status: "Pagado" },
-  { code: "REC-2608-082", tenant: "Estudio Norte SL", property: "Local Malasaña", due: "01 ago 2026", amount: "€1.800", method: "Transferencia", status: "Pagado" },
-  { code: "REC-2608-081", tenant: "Javier Santos", property: "Loft Arganzuela", due: "01 ago 2026", amount: "€990", method: "Tarjeta", status: "Pagado" },
-  { code: "REC-2609-088", tenant: "Lucía Torres", property: "Piso Retiro", due: "03 sep 2026", amount: "€1.080", method: "Domiciliación", status: "Pendiente" },
-];
-
-const tickets = [
-  { code: "TK-1048", subject: "Fuga de agua bajo el fregadero", property: "Loft Arganzuela", tenant: "Javier Santos", updated: "Hace 18 min", priority: "Alta", status: "Abierto" },
-  { code: "TK-1045", subject: "Revisión del aire acondicionado", property: "Piso Retiro", tenant: "Lucía Torres", updated: "Ayer, 17:40", priority: "Media", status: "En proceso" },
-  { code: "TK-1041", subject: "Cambio de bombín del portal", property: "Ático Gran Vía", tenant: "Carlos Mendoza", updated: "26 ago", priority: "Baja", status: "Resuelto" },
-];
-
-const navigation: { key: PageKey; label: string; icon: typeof Home; badge?: string }[] = [
+const navigation: {
+  key: PageKey;
+  label: string;
+  icon: typeof Home;
+}[] = [
   { key: "panel", label: "Panel", icon: LayoutDashboard },
-  { key: "propiedades", label: "Propiedades", icon: Building2, badge: "24" },
+  { key: "propiedades", label: "Propiedades", icon: Building2 },
   { key: "inquilinos", label: "Inquilinos", icon: UsersRound },
   { key: "contratos", label: "Contratos", icon: FileSignature },
-  { key: "pagos", label: "Cobros y pagos", icon: WalletCards, badge: "4" },
-  { key: "tickets", label: "Mantenimiento", icon: Wrench, badge: "3" },
+  { key: "documentos", label: "Documentos", icon: FileText },
+  { key: "pagos", label: "Cobros y pagos", icon: WalletCards },
+  { key: "tickets", label: "Mantenimiento", icon: Wrench },
   { key: "reportes", label: "Reportes", icon: BarChart3 },
 ];
 
-const pageTitles: Record<PageKey, { eyebrow: string; title: string; description: string; action: string }> = {
-  panel: { eyebrow: "Viernes, 29 de agosto", title: "Buenos días, María", description: "Aquí tienes el estado de tu cartera hoy.", action: "Nueva operación" },
-  propiedades: { eyebrow: "Cartera inmobiliaria", title: "Propiedades", description: "Administra unidades, ocupación, documentos e historial.", action: "Nueva propiedad" },
-  inquilinos: { eyebrow: "Relaciones", title: "Inquilinos", description: "Perfiles, contratos, saldos y comunicación centralizada.", action: "Nuevo inquilino" },
-  contratos: { eyebrow: "Rentas", title: "Contratos", description: "Vigencia, condiciones, renovaciones y rentas automáticas.", action: "Nuevo contrato" },
-  pagos: { eyebrow: "Tesorería", title: "Cobros y pagos", description: "Controla recibos, vencimientos y conciliación de pagos.", action: "Registrar pago" },
-  tickets: { eyebrow: "Atención", title: "Mantenimiento", description: "Incidencias, prioridades, proveedores y seguimiento.", action: "Nuevo ticket" },
-  reportes: { eyebrow: "Inteligencia financiera", title: "Reportes", description: "Analiza rentabilidad, flujo de caja y morosidad.", action: "Exportar reporte" },
-  configuracion: { eyebrow: "Administración", title: "Configuración global", description: "Localización, marca, fiscalidad y comunicaciones.", action: "Guardar cambios" },
+const pageTitles: Record<
+  PageKey,
+  { eyebrow: string; title: string; description: string; action: string }
+> = {
+  panel: {
+    eyebrow: "Viernes, 29 de agosto",
+    title: "Buenos días, María",
+    description: "Aquí tienes el estado de tu cartera hoy.",
+    action: "Nueva operación",
+  },
+  propiedades: {
+    eyebrow: "Cartera inmobiliaria",
+    title: "Propiedades",
+    description: "Administra unidades, ocupación, documentos e historial.",
+    action: "Nueva propiedad",
+  },
+  inquilinos: {
+    eyebrow: "Relaciones",
+    title: "Inquilinos",
+    description: "Perfiles, contratos, saldos y comunicación centralizada.",
+    action: "Nuevo inquilino",
+  },
+  contratos: {
+    eyebrow: "Rentas",
+    title: "Contratos",
+    description: "Vigencia, condiciones, renovaciones y rentas automáticas.",
+    action: "Nuevo contrato",
+  },
+  documentos: {
+    eyebrow: "Archivo seguro",
+    title: "Documentos",
+    description: "Contratos firmados, identificaciones y archivos del alquiler.",
+    action: "Subir documento",
+  },
+  pagos: {
+    eyebrow: "Tesorería",
+    title: "Cobros y pagos",
+    description: "Controla recibos, vencimientos y conciliación de pagos.",
+    action: "Registrar pago",
+  },
+  tickets: {
+    eyebrow: "Atención",
+    title: "Mantenimiento",
+    description: "Incidencias, prioridades, proveedores y seguimiento.",
+    action: "Nuevo ticket",
+  },
+  reportes: {
+    eyebrow: "Inteligencia financiera",
+    title: "Reportes",
+    description: "Analiza rentabilidad, flujo de caja y morosidad.",
+    action: "Exportar reporte",
+  },
+  configuracion: {
+    eyebrow: "Administración",
+    title: "Configuración global",
+    description: "Localización, marca, fiscalidad y comunicaciones.",
+    action: "Guardar cambios",
+  },
 };
 
 function Status({ value }: { value: string }) {
-  const tone = /Pagado|Activo|Alquilado|Al día|Resuelto/.test(value) ? "success" : /Atrasado|Alta/.test(value) ? "danger" : /Pendiente|Vence|Media|proceso/.test(value) ? "warning" : "neutral";
-  return <span className={`status-badge ${tone}`}><i />{value}</span>;
+  const tone = /Pagado|Activo|Alquilado|Al día|Resuelto/.test(value)
+    ? "success"
+    : /Atrasado|Alta/.test(value)
+      ? "danger"
+      : /Pendiente|Vence|Media|proceso/.test(value)
+        ? "warning"
+        : "neutral";
+  return (
+    <span className={`status-badge ${tone}`}>
+      <i />
+      {value}
+    </span>
+  );
+}
+
+function formatMoney(minor: number, currency = "EUR") {
+  return new Intl.NumberFormat("es-ES", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(minor / 100);
 }
 
 function CashflowChart() {
@@ -83,128 +261,2760 @@ function CashflowChart() {
       data: {
         labels: ["Mar", "Abr", "May", "Jun", "Jul", "Ago"],
         datasets: [
-          { label: "Ingresos", data: [14800, 16540, 15300, 19200, 19440, 18460], backgroundColor: "#2d7157", borderRadius: 5, barPercentage: .72, categoryPercentage: .62 },
-          { label: "Gastos", data: [3100, 4200, 3600, 5100, 3750, 4370], backgroundColor: "#d5b47b", borderRadius: 5, barPercentage: .72, categoryPercentage: .62 },
+          {
+            label: "Ingresos",
+            data: [14800, 16540, 15300, 19200, 19440, 18460],
+            backgroundColor: "#3874ff",
+            borderRadius: 3,
+            barPercentage: 0.72,
+            categoryPercentage: 0.62,
+          },
+          {
+            label: "Gastos",
+            data: [3100, 4200, 3600, 5100, 3750, 4370],
+            backgroundColor: "#85a9ff",
+            borderRadius: 3,
+            barPercentage: 0.72,
+            categoryPercentage: 0.62,
+          },
         ],
       },
       options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { backgroundColor: "#14273d", padding: 12, cornerRadius: 8, callbacks: { label: (ctx) => ` ${ctx.dataset.label}: €${Number(ctx.raw).toLocaleString("es-ES")}` } } },
-        scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: "#8a929d", font: { size: 10 } } }, y: { beginAtZero: true, grid: { color: "rgba(120,130,140,.12)" }, border: { display: false }, ticks: { color: "#8a929d", font: { size: 10 }, callback: (value) => `${Number(value) / 1000}k` } } },
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#141824",
+            padding: 12,
+            cornerRadius: 5,
+            callbacks: {
+              label: (ctx) =>
+                ` ${ctx.dataset.label}: €${Number(ctx.raw).toLocaleString("es-ES")}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: "#8a929d", font: { size: 10 } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(120,130,140,.12)" },
+            border: { display: false },
+            ticks: {
+              color: "#8a929d",
+              font: { size: 10 },
+              callback: (value) => `${Number(value) / 1000}k`,
+            },
+          },
+        },
       },
     });
     return () => chart.destroy();
   }, []);
-  return <canvas ref={canvas} aria-label="Ingresos y gastos de los últimos seis meses" />;
+  return (
+    <canvas
+      ref={canvas}
+      aria-label="Ingresos y gastos de los últimos seis meses"
+    />
+  );
 }
 
-function Kpi({ icon: Icon, label, value, trend, tone }: { icon: typeof Home; label: string; value: string; trend: string; tone: string }) {
-  return <article className="metric-card card border-0"><div className={`metric-icon ${tone}`}><Icon size={18} /></div><span>{label}</span><strong>{value}</strong><small className={tone === "red" ? "negative" : "positive"}>{trend}</small></article>;
+function Kpi({
+  icon: Icon,
+  label,
+  value,
+  trend,
+  tone,
+}: {
+  icon: typeof Home;
+  label: string;
+  value: string;
+  trend: string;
+  tone: string;
+}) {
+  return (
+    <article className="metric-card card border-0">
+      <div className={`metric-icon ${tone}`}>
+        <Icon size={18} />
+      </div>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <small className={tone === "red" ? "negative" : "positive"}>
+        {trend}
+      </small>
+    </article>
+  );
 }
 
-function DashboardView({ go }: { go: (page: PageKey) => void }) {
-  return <>
-    <section className="portfolio-hero">
-      <div><span>RESUMEN DE CARTERA</span><h2>Tu patrimonio, bajo control.</h2><p>Todos los cobros, contratos e incidencias de agosto en un solo lugar.</p></div>
-      <div className="yield-stat"><span>Rentabilidad neta</span><strong>6,8%</strong><small><TrendingUp size={13} /> +0,6 pts este año</small></div>
-    </section>
-    <section className="row g-3 mt-1">
-      <div className="col-6 col-xl-3"><Kpi icon={CircleDollarSign} label="Ingresos este mes" value="€18.460" trend="↗ 8,4% vs. julio" tone="green" /></div>
-      <div className="col-6 col-xl-3"><Kpi icon={KeyRound} label="Ocupación" value="91,7%" trend="22 de 24 unidades" tone="blue" /></div>
-      <div className="col-6 col-xl-3"><Kpi icon={ReceiptText} label="Cobros pendientes" value="€2.850" trend="4 recibos por cobrar" tone="amber" /></div>
-      <div className="col-6 col-xl-3"><Kpi icon={Wrench} label="Mantenimiento" value="3" trend="1 ticket urgente" tone="red" /></div>
-    </section>
-    <section className="row g-3 mt-1">
-      <div className="col-12 col-xl-8"><article className="content-card chart-card h-100"><div className="section-head"><div><span>FLUJO DE CAJA</span><h3>Ingresos y gastos</h3></div><select className="form-select form-select-sm"><option>Últimos 6 meses</option><option>Este año</option></select></div><div className="chart-summary"><span><i className="legend-green" />Ingresos <b>€103.740</b></span><span><i className="legend-gold" />Gastos <b>€24.120</b></span><span className="ms-auto net-result">Neto <b>€79.620</b></span></div><div className="chart-area"><CashflowChart /></div></article></div>
-      <div className="col-12 col-xl-4"><article className="content-card h-100"><div className="section-head"><div><span>REQUIEREN ATENCIÓN</span><h3>Alertas recientes</h3></div><button className="link-button">Ver todas</button></div><button className="attention-row" onClick={() => go("pagos")}><span className="attention-icon red"><AlertTriangle size={16} /></span><div><strong>Pago atrasado · 8 días</strong><small>Ático Gran Vía · Carlos M.</small></div><b>€1.250</b><ChevronRight size={15} /></button><button className="attention-row" onClick={() => go("contratos")}><span className="attention-icon amber"><Clock3 size={16} /></span><div><strong>Contrato por vencer</strong><small>Local Malasaña · 14 días</small></div><b>Revisar</b><ChevronRight size={15} /></button><button className="attention-row" onClick={() => go("tickets")}><span className="attention-icon blue"><Wrench size={16} /></span><div><strong>Nueva incidencia</strong><small>Fuga de agua · Prioridad alta</small></div><b>Abrir</b><ChevronRight size={15} /></button></article></div>
-    </section>
-    <section className="row g-3 mt-1">
-      <div className="col-12 col-xl-7"><article className="content-card"><div className="section-head"><div><span>ÚLTIMOS MOVIMIENTOS</span><h3>Actividad financiera</h3></div><button className="link-button" onClick={() => go("pagos")}>Ver movimientos</button></div><div className="activity-row"><span className="activity-icon income"><TrendingUp size={16} /></span><div><strong>Renta · Piso Retiro</strong><small>Lucía Torres · Domiciliación</small></div><span><b>+ €1.080</b><small>Hoy, 09:14</small></span></div><div className="activity-row"><span className="activity-icon expense"><TrendingDown size={16} /></span><div><strong>Reparación de caldera</strong><small>Ático Gran Vía · Fontanería Ruiz</small></div><span><b>− €340</b><small>Ayer, 16:22</small></span></div><div className="activity-row"><span className="activity-icon income"><TrendingUp size={16} /></span><div><strong>Renta · Local Malasaña</strong><small>Estudio Norte SL · Transferencia</small></div><span><b>+ €1.800</b><small>27 ago, 11:03</small></span></div></article></div>
-      <div className="col-12 col-xl-5"><article className="content-card occupancy-card"><div className="section-head"><div><span>DISTRIBUCIÓN</span><h3>Estado de ocupación</h3></div></div><div className="occupancy-body"><div className="donut"><strong>24</strong><span>unidades</span></div><div className="occupancy-list"><div><i className="green" /><span>Alquiladas</span><b>22</b></div><div><i className="gold" /><span>Disponibles</span><b>1</b></div><div><i className="slate" /><span>Mantenimiento</span><b>1</b></div></div></div></article></div>
-    </section>
-  </>;
+function DashboardView({
+  go,
+  summary,
+}: {
+  go: (page: PageKey) => void;
+  summary: DashboardSummary | null;
+}) {
+  const occupancy = summary?.properties.total
+    ? (summary.properties.rented / summary.properties.total) * 100
+    : 0;
+  return (
+    <>
+      <section className="portfolio-hero">
+        <div>
+          <span>RESUMEN DE CARTERA</span>
+          <h2>Tu patrimonio, bajo control.</h2>
+          <p>
+            Todos los cobros, contratos e incidencias de agosto en un solo
+            lugar.
+          </p>
+        </div>
+        <div className="yield-stat">
+          <span>Rentabilidad neta</span>
+          <strong>6,8%</strong>
+          <small>
+            <TrendingUp size={13} /> +0,6 pts este año
+          </small>
+        </div>
+      </section>
+      <section className="row g-3 mt-1">
+        <div className="col-6 col-xl-3">
+          <Kpi
+            icon={CircleDollarSign}
+            label="Ingresos registrados"
+            value={
+              summary
+                ? formatMoney(
+                    summary.finance.income_minor,
+                    summary.finance.currency,
+                  )
+                : "—"
+            }
+            trend="Datos de PostgreSQL"
+            tone="green"
+          />
+        </div>
+        <div className="col-6 col-xl-3">
+          <Kpi
+            icon={KeyRound}
+            label="Ocupación"
+            value={
+              summary
+                ? `${occupancy.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%`
+                : "—"
+            }
+            trend={
+              summary
+                ? `${summary.properties.rented} de ${summary.properties.total} unidades`
+                : "Cargando cartera"
+            }
+            tone="blue"
+          />
+        </div>
+        <div className="col-6 col-xl-3">
+          <Kpi
+            icon={ReceiptText}
+            label="Cobros pendientes"
+            value={
+              summary
+                ? formatMoney(
+                    summary.finance.receivable_minor,
+                    summary.finance.currency,
+                  )
+                : "—"
+            }
+            trend="Saldo pendiente y atrasado"
+            tone="amber"
+          />
+        </div>
+        <div className="col-6 col-xl-3">
+          <Kpi
+            icon={Wrench}
+            label="Tickets abiertos"
+            value={summary ? String(summary.open_tickets) : "—"}
+            trend={
+              summary
+                ? `${summary.properties.maintenance} propiedades en mantenimiento`
+                : "Cargando incidencias"
+            }
+            tone="red"
+          />
+        </div>
+      </section>
+      <section className="row g-3 mt-1">
+        <div className="col-12 col-xl-8">
+          <article className="content-card chart-card h-100">
+            <div className="section-head">
+              <div>
+                <span>FLUJO DE CAJA</span>
+                <h3>Ingresos y gastos</h3>
+              </div>
+              <select className="form-select form-select-sm">
+                <option>Últimos 6 meses</option>
+                <option>Este año</option>
+              </select>
+            </div>
+            <div className="chart-summary">
+              <span>
+                <i className="legend-green" />
+                Ingresos <b>€103.740</b>
+              </span>
+              <span>
+                <i className="legend-gold" />
+                Gastos <b>€24.120</b>
+              </span>
+              <span className="ms-auto net-result">
+                Neto <b>€79.620</b>
+              </span>
+            </div>
+            <div className="chart-area">
+              <CashflowChart />
+            </div>
+          </article>
+        </div>
+        <div className="col-12 col-xl-4">
+          <article className="content-card h-100">
+            <div className="section-head">
+              <div>
+                <span>REQUIEREN ATENCIÓN</span>
+                <h3>Alertas recientes</h3>
+              </div>
+              <button className="link-button">Ver todas</button>
+            </div>
+            <button className="attention-row" onClick={() => go("pagos")}>
+              <span className="attention-icon red">
+                <AlertTriangle size={16} />
+              </span>
+              <div>
+                <strong>Pago atrasado · 8 días</strong>
+                <small>Ático Gran Vía · Carlos M.</small>
+              </div>
+              <b>€1.250</b>
+              <ChevronRight size={15} />
+            </button>
+            <button className="attention-row" onClick={() => go("contratos")}>
+              <span className="attention-icon amber">
+                <Clock3 size={16} />
+              </span>
+              <div>
+                <strong>Contrato por vencer</strong>
+                <small>Local Malasaña · 14 días</small>
+              </div>
+              <b>Revisar</b>
+              <ChevronRight size={15} />
+            </button>
+            <button className="attention-row" onClick={() => go("tickets")}>
+              <span className="attention-icon blue">
+                <Wrench size={16} />
+              </span>
+              <div>
+                <strong>Nueva incidencia</strong>
+                <small>Fuga de agua · Prioridad alta</small>
+              </div>
+              <b>Abrir</b>
+              <ChevronRight size={15} />
+            </button>
+          </article>
+        </div>
+      </section>
+      <section className="row g-3 mt-1">
+        <div className="col-12 col-xl-7">
+          <article className="content-card">
+            <div className="section-head">
+              <div>
+                <span>ÚLTIMOS MOVIMIENTOS</span>
+                <h3>Actividad financiera</h3>
+              </div>
+              <button className="link-button" onClick={() => go("pagos")}>
+                Ver movimientos
+              </button>
+            </div>
+            <div className="activity-row">
+              <span className="activity-icon income">
+                <TrendingUp size={16} />
+              </span>
+              <div>
+                <strong>Renta · Piso Retiro</strong>
+                <small>Lucía Torres · Domiciliación</small>
+              </div>
+              <span>
+                <b>+ €1.080</b>
+                <small>Hoy, 09:14</small>
+              </span>
+            </div>
+            <div className="activity-row">
+              <span className="activity-icon expense">
+                <TrendingDown size={16} />
+              </span>
+              <div>
+                <strong>Reparación de caldera</strong>
+                <small>Ático Gran Vía · Fontanería Ruiz</small>
+              </div>
+              <span>
+                <b>− €340</b>
+                <small>Ayer, 16:22</small>
+              </span>
+            </div>
+            <div className="activity-row">
+              <span className="activity-icon income">
+                <TrendingUp size={16} />
+              </span>
+              <div>
+                <strong>Renta · Local Malasaña</strong>
+                <small>Estudio Norte SL · Transferencia</small>
+              </div>
+              <span>
+                <b>+ €1.800</b>
+                <small>27 ago, 11:03</small>
+              </span>
+            </div>
+          </article>
+        </div>
+        <div className="col-12 col-xl-5">
+          <article className="content-card occupancy-card">
+            <div className="section-head">
+              <div>
+                <span>DISTRIBUCIÓN</span>
+                <h3>Estado de ocupación</h3>
+              </div>
+            </div>
+            <div className="occupancy-body">
+              <div className="donut">
+                <strong>{summary?.properties.total ?? "—"}</strong>
+                <span>unidades</span>
+              </div>
+              <div className="occupancy-list">
+                <div>
+                  <i className="green" />
+                  <span>Alquiladas</span>
+                  <b>{summary?.properties.rented ?? "—"}</b>
+                </div>
+                <div>
+                  <i className="gold" />
+                  <span>Disponibles</span>
+                  <b>{summary?.properties.available ?? "—"}</b>
+                </div>
+                <div>
+                  <i className="slate" />
+                  <span>Mantenimiento</span>
+                  <b>{summary?.properties.maintenance ?? "—"}</b>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </>
+  );
 }
 
-function Toolbar({ placeholder, tabs }: { placeholder: string; tabs: string[] }) {
-  return <div className="module-toolbar"><div className="module-tabs">{tabs.map((tab, i) => <button key={tab} className={i === 0 ? "active" : ""}>{tab}</button>)}</div><div className="toolbar-actions"><label className="table-search"><Search size={15} /><input placeholder={placeholder} /></label><button className="filter-btn">Filtros <ChevronDown size={14} /></button></div></div>;
+function TenantPortalView({
+  user,
+  contracts,
+  documents,
+  onDownloadContract,
+  tickets,
+  currency,
+  go,
+  onEditProfile,
+}: {
+  user: AuthUser;
+  contracts: ApiContract[] | null;
+  documents: ApiDocument[] | null;
+  onDownloadContract: (contract: ApiContract) => Promise<void>;
+  tickets: ApiTicket[] | null;
+  currency: string;
+  go: (page: PageKey) => void;
+  onEditProfile: () => void;
+}) {
+  const [downloadingContract, setDownloadingContract] = useState(false);
+  const [contractDownloadError, setContractDownloadError] = useState("");
+  const activeContract = (contracts ?? []).find((contract) => contract.status === "active") ?? (contracts ?? [])[0];
+  const invoices = (contracts ?? []).flatMap((contract) => contract.invoices);
+  const openInvoices = invoices.filter((invoice) => invoice.balance_minor > 0);
+  const overdueInvoices = openInvoices.filter((invoice) => invoice.status === "overdue");
+  const paidInvoices = invoices.filter((invoice) => invoice.status === "paid");
+  const pendingTotal = openInvoices.reduce((sum, invoice) => sum + invoice.balance_minor, 0);
+  const openTickets = (tickets ?? []).filter((ticket) => !["resolved", "closed"].includes(ticket.status));
+  const formatDate = (value?: string) => value
+    ? new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(`${value.slice(0, 10)}T00:00:00`))
+    : "—";
+
+  return (
+    <div className="tenant-portal">
+      <section className="tenant-welcome">
+        <div><span>PORTAL DEL INQUILINO</span><h2>Hola, {user.name.split(" ")[0]}</h2><p>Consulta tu renta, contrato y solicitudes desde un solo lugar.</p></div>
+        <button onClick={() => go("pagos")}><WalletCards size={17} /> Ver mis pagos</button>
+      </section>
+      <section className="row g-3 mt-1">
+        <div className="col-6 col-xl-3"><Kpi icon={ReceiptText} label="Saldo pendiente" value={contracts ? formatMoney(pendingTotal, currency) : "—"} trend={`${openInvoices.length} recibos abiertos`} tone={overdueInvoices.length ? "red" : "green"} /></div>
+        <div className="col-6 col-xl-3"><Kpi icon={AlertTriangle} label="Pagos atrasados" value={contracts ? String(overdueInvoices.length) : "—"} trend={overdueInvoices.length ? "Requieren atención" : "Todo al día"} tone={overdueInvoices.length ? "red" : "green"} /></div>
+        <div className="col-6 col-xl-3"><Kpi icon={ReceiptText} label="Recibos pagados" value={contracts ? String(paidInvoices.length) : "—"} trend="Disponibles para descargar" tone="blue" /></div>
+        <div className="col-6 col-xl-3"><Kpi icon={MessageSquareText} label="Solicitudes abiertas" value={tickets ? String(openTickets.length) : "—"} trend="Mantenimiento y consultas" tone="amber" /></div>
+      </section>
+      <section className="row g-3 mt-1">
+        <div className="col-12 col-xl-7">
+          <article className="content-card tenant-contract-card h-100">
+            <div className="section-head"><div><span>MI CONTRATO</span><h3>{activeContract?.code ?? "Sin contrato activo"}</h3></div>{activeContract && <div className="tenant-contract-head-actions"><Status value={activeContract.status === "active" ? "Activo" : "Vencido"} /><button className="btn-outline-finance" type="button" disabled={downloadingContract} onClick={async () => { setDownloadingContract(true); setContractDownloadError(""); try { await onDownloadContract(activeContract); } catch { setContractDownloadError("No se pudo generar el contrato. Inténtalo de nuevo."); } finally { setDownloadingContract(false); } }}>{downloadingContract ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />} Descargar PDF</button></div>}</div>
+            {contractDownloadError && <div className="table-action-error mt-2">{contractDownloadError}</div>}
+            {activeContract ? <div className="tenant-contract-grid"><div><span>Propiedad</span><strong>{activeContract.property.name}</strong><small>{activeContract.property.code}</small></div><div><span>Renta mensual</span><strong>{formatMoney(activeContract.monthly_rent_minor, activeContract.currency)}</strong><small>Día {activeContract.billing_day} de cada mes</small></div><div><span>Vigencia</span><strong>{formatDate(activeContract.end_date)}</strong><small>Inicio: {formatDate(activeContract.start_date)}</small></div><div><span>Depósito</span><strong>{formatMoney(activeContract.deposit_minor, activeContract.currency)}</strong><small>Registrado en el contrato</small></div></div> : <div className="table-empty"><FileSignature size={25} /><strong>No hay un contrato asociado</strong><small>Contacta al propietario o administrador.</small></div>}
+          </article>
+        </div>
+        <div className="col-12 col-xl-5">
+          <article className="content-card tenant-actions-card h-100"><div className="section-head"><div><span>ACCESOS RÁPIDOS</span><h3>¿Qué necesitas?</h3></div></div><button onClick={onEditProfile}><span><UserRound size={17} /></span><div><strong>Actualizar mi perfil</strong><small>Teléfono, contacto de emergencia y avisos</small></div><ChevronRight size={16} /></button><button onClick={() => go("pagos")}><span><Download size={17} /></span><div><strong>Descargar recibos</strong><small>Consulta pagos pendientes y pagados</small></div><ChevronRight size={16} /></button><button onClick={() => go("documentos")}><span><FileText size={17} /></span><div><strong>Contrato y documentos</strong><small>{documents === null ? "Cargando archivo" : `${documents.length} archivos disponibles`}</small></div><ChevronRight size={16} /></button><button onClick={() => go("tickets")}><span><Wrench size={17} /></span><div><strong>Reportar una incidencia</strong><small>Envía una queja o solicitud</small></div><ChevronRight size={16} /></button></article>
+        </div>
+      </section>
+      <article className="content-card tenant-ticket-summary mt-3"><div className="section-head"><div><span>SEGUIMIENTO</span><h3>Solicitudes recientes</h3></div><button className="link-button" onClick={() => go("tickets")}>Ver todas</button></div>{tickets === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : openTickets.length ? openTickets.slice(0, 3).map((ticket) => <button key={ticket.id} onClick={() => go("tickets")}><span className="attention-icon blue"><Wrench size={15} /></span><div><strong>{ticket.subject}</strong><small>{ticket.property.name} · {ticket.code}</small></div><Status value={ticket.status === "open" ? "Pendiente" : "En proceso"} /><ChevronRight size={15} /></button>) : <div className="table-empty compact"><TicketCheck size={24} /><strong>No tienes solicitudes abiertas</strong></div>}</article>
+    </div>
+  );
 }
 
-function PropertiesView() {
-  return <><section className="mini-stats"><div><span>Total propiedades</span><strong>24</strong><small>€4,26 M en activos</small></div><div><span>Alquiladas</span><strong>22</strong><small>91,7% ocupación</small></div><div><span>Disponibles</span><strong>1</strong><small>Casa El Olivar</small></div><div><span>En mantenimiento</span><strong>1</strong><small>Loft Arganzuela</small></div></section><article className="content-card table-card"><Toolbar placeholder="Buscar propiedad..." tabs={["Todas 24", "Alquiladas 22", "Disponibles 1", "Mantenimiento 1"]} /><div className="table-responsive"><table className="table align-middle"><thead><tr><th>PROPIEDAD</th><th>INQUILINO</th><th>RENTA MENSUAL</th><th>ESTADO</th><th /></tr></thead><tbody>{properties.map((p) => <tr key={p.code}><td><div className="entity-cell"><span className="property-thumb"><Building2 size={18} /></span><div><strong>{p.name}</strong><small>{p.address} · {p.code}</small></div></div></td><td><strong className="body-strong">{p.tenant}</strong><small className="d-block">{p.type}</small></td><td><strong>{p.rent}</strong><small className="d-block">/ mes</small></td><td><Status value={p.status} /></td><td><button className="icon-action" aria-label={`Opciones de ${p.name}`}><MoreHorizontal size={17} /></button></td></tr>)}</tbody></table></div><div className="table-foot"><span>Mostrando 5 de 24 propiedades</span><div><button disabled>Anterior</button><button>Siguiente</button></div></div></article></>;
-}
+function PropertiesView({
+  data,
+  onEdit,
+  onDelete,
+}: {
+  data: ApiProperty[] | null;
+  onEdit: (property: ApiProperty) => void;
+  onDelete: (property: ApiProperty) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | ApiProperty["status"]
+  >("all");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+  const rows = data ?? [];
+  const rented = rows.filter((property) => property.status === "rented").length;
+  const available = rows.filter(
+    (property) => property.status === "available",
+  ).length;
+  const maintenance = rows.filter(
+    (property) => property.status === "maintenance",
+  ).length;
+  const statusLabel = {
+    rented: "Alquilado",
+    available: "Disponible",
+    maintenance: "Mantenimiento",
+  } as const;
+  const typeLabel = {
+    house: "Casa",
+    apartment: "Apartamento",
+    commercial: "Local",
+  } as const;
+  const filteredRows = rows.filter((property) => {
+    const matchesStatus =
+      statusFilter === "all" || property.status === statusFilter;
+    const term = search.trim().toLocaleLowerCase("es");
+    const matchesSearch =
+      term === "" ||
+      [property.name, property.code, property.city, property.address_line].some(
+        (value) => value.toLocaleLowerCase("es").includes(term),
+      );
+    return matchesStatus && matchesSearch;
+  });
 
-function TenantsView() {
-  return <><section className="info-banner"><div className="banner-icon"><MessageSquareText size={19} /></div><div><strong>Comunicación centralizada</strong><p>Todos los mensajes, avisos de cobro e incidencias quedan asociados al perfil del inquilino.</p></div><button>Ver bandeja <ChevronRight size={14} /></button></section><article className="content-card table-card"><Toolbar placeholder="Buscar inquilino..." tabs={["Activos 22", "Con saldo 1", "Archivados 8"]} /><div className="table-responsive"><table className="table align-middle"><thead><tr><th>INQUILINO</th><th>PROPIEDAD</th><th>DESDE</th><th>SALDO</th><th>ESTADO</th><th /></tr></thead><tbody>{tenants.map((t) => <tr key={t.email}><td><div className="entity-cell"><span className="avatar">{t.initials}</span><div><strong>{t.name}</strong><small>{t.email}</small></div></div></td><td><strong className="body-strong">{t.property}</strong></td><td>{t.since}</td><td><strong className={t.balance !== "€0" ? "text-danger" : ""}>{t.balance}</strong></td><td><Status value={t.status} /></td><td><button className="icon-action"><ChevronRight size={17} /></button></td></tr>)}</tbody></table></div></article></>;
-}
-
-function ContractsView() {
-  return <><section className="contract-summary"><div><span className="summary-icon green"><FileSignature size={20} /></span><div><strong>22</strong><small>Contratos activos</small></div></div><div><span className="summary-icon amber"><Clock3 size={20} /></span><div><strong>2</strong><small>Vencen en 30 días</small></div></div><div><span className="summary-icon blue"><ReceiptText size={20} /></span><div><strong>€18.460</strong><small>Renta mensual generada</small></div></div></section><article className="content-card table-card"><Toolbar placeholder="Buscar contrato..." tabs={["Todos", "Activos 22", "Por vencer 2", "Vencidos 8"]} /><div className="table-responsive"><table className="table align-middle"><thead><tr><th>CONTRATO</th><th>PROPIEDAD / INQUILINO</th><th>VIGENCIA</th><th>RENTA</th><th>ESTADO</th><th /></tr></thead><tbody>{contracts.map((c) => <tr key={c.code}><td><div className="document-cell"><FileText size={17} /><strong>{c.code}</strong></div></td><td><strong className="body-strong">{c.property}</strong><small className="d-block">{c.tenant}</small></td><td>{c.period}</td><td><strong>{c.rent}</strong></td><td><Status value={c.status} /></td><td><button className="icon-action"><Download size={16} /></button></td></tr>)}</tbody></table></div></article></>;
-}
-
-function PaymentsView() {
-  return <><section className="finance-overview"><div className="finance-main"><span>COBRADO EN AGOSTO</span><strong>€17.210</strong><small><TrendingUp size={14} /> 93,2% de la renta emitida</small></div><div><span>PENDIENTE</span><strong>€1.600</strong><small>3 recibos</small></div><div><span>ATRASADO</span><strong className="text-danger">€1.250</strong><small>1 recibo · 8 días</small></div><div><span>PRÓXIMO COBRO</span><strong>€18.460</strong><small>1 sep 2026</small></div></section><article className="content-card table-card"><Toolbar placeholder="Buscar recibo o inquilino..." tabs={["Todos", "Pendientes 3", "Pagados 21", "Atrasados 1"]} /><div className="table-responsive"><table className="table align-middle"><thead><tr><th>RECIBO</th><th>INQUILINO / PROPIEDAD</th><th>VENCIMIENTO</th><th>MÉTODO</th><th>IMPORTE</th><th>ESTADO</th><th /></tr></thead><tbody>{payments.map((p) => <tr key={p.code}><td><strong className="receipt-code">{p.code}</strong></td><td><strong className="body-strong">{p.tenant}</strong><small className="d-block">{p.property}</small></td><td>{p.due}</td><td>{p.method}</td><td><strong>{p.amount}</strong></td><td><Status value={p.status} /></td><td><button className="icon-action"><Download size={16} /></button></td></tr>)}</tbody></table></div></article></>;
-}
-
-function TicketsView() {
-  return <div className="ticket-layout"><section className="ticket-board"><div className="ticket-column"><div className="ticket-column-head"><span>ABIERTOS</span><b>1</b></div>{tickets.filter(t => t.status === "Abierto").map(t => <TicketCard key={t.code} ticket={t} />)}</div><div className="ticket-column"><div className="ticket-column-head"><span>EN PROCESO</span><b>1</b></div>{tickets.filter(t => t.status === "En proceso").map(t => <TicketCard key={t.code} ticket={t} />)}</div><div className="ticket-column"><div className="ticket-column-head"><span>RESUELTOS</span><b>1</b></div>{tickets.filter(t => t.status === "Resuelto").map(t => <TicketCard key={t.code} ticket={t} />)}</div></section><aside className="support-card"><span className="support-icon"><Headphones size={22} /></span><h3>Centro de atención</h3><p>Tiempo medio de primera respuesta</p><strong>1 h 24 min</strong><div><span>Satisfacción</span><b>4,8 / 5</b></div><div><span>Resueltos este mes</span><b>12</b></div></aside></div>;
-}
-
-function TicketCard({ ticket }: { ticket: typeof tickets[number] }) {
-  return <article className="ticket-card"><div className="ticket-meta"><span>{ticket.code}</span><Status value={ticket.priority} /></div><h4>{ticket.subject}</h4><p><Building2 size={13} /> {ticket.property}</p><div className="ticket-footer"><span className="mini-avatar">{ticket.tenant.split(" ").map(n => n[0]).slice(0,2).join("")}</span><div><strong>{ticket.tenant}</strong><small>{ticket.updated}</small></div><ChevronRight size={16} /></div></article>;
-}
-
-function ReportsView() {
-  const reportCards = [
-    { icon: CircleDollarSign, title: "Ingresos y gastos", desc: "Flujo de caja consolidado por propiedad y periodo.", updated: "Actualizado hoy" },
-    { icon: Gauge, title: "Rentabilidad", desc: "ROI bruto y neto, cap rate y evolución patrimonial.", updated: "Actualizado hoy" },
-    { icon: KeyRound, title: "Ocupación", desc: "Ocupación, vacancia y rotación de cada unidad.", updated: "Actualizado ayer" },
-    { icon: AlertTriangle, title: "Morosidad", desc: "Saldos pendientes, antigüedad y tasa de recuperación.", updated: "Actualizado hoy" },
-    { icon: Wrench, title: "Mantenimiento", desc: "Costes, frecuencia, proveedores y tiempos de resolución.", updated: "Actualizado ayer" },
-    { icon: FileSignature, title: "Contratos", desc: "Vencimientos, renovaciones e incrementos de renta.", updated: "Actualizado hoy" },
+  const tabs: { key: typeof statusFilter; label: string; count: number }[] = [
+    { key: "all", label: "Todas", count: rows.length },
+    { key: "rented", label: "Alquiladas", count: rented },
+    { key: "available", label: "Disponibles", count: available },
+    { key: "maintenance", label: "Mantenimiento", count: maintenance },
   ];
-  return <><section className="report-highlight"><div><span>RENDIMIENTO ANUAL</span><h2>€79.620</h2><p>Flujo de caja neto · Ene–Ago 2026</p></div><div className="report-highlight-metrics"><div><span>Ingresos</span><strong>€103.740</strong></div><div><span>Gastos</span><strong>€24.120</strong></div><div><span>Margen</span><strong>76,7%</strong></div></div></section><div className="report-grid">{reportCards.map(({ icon: Icon, title, desc, updated }) => <article className="report-card" key={title}><span className="report-icon"><Icon size={20} /></span><div><h3>{title}</h3><p>{desc}</p><small>{updated}</small></div><button><Download size={16} /> Exportar</button></article>)}</div></>;
+
+  const remove = async (property: ApiProperty) => {
+    if (
+      !window.confirm(
+        `¿Eliminar ${property.name}? Esta acción retirará la propiedad del panel.`,
+      )
+    )
+      return;
+
+    setDeletingId(property.id);
+    setActionError("");
+    try {
+      await onDelete(property);
+    } catch {
+      setActionError(
+        "No se pudo eliminar la propiedad. Comprueba que no tenga contratos asociados.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <>
+      <section className="mini-stats">
+        <div>
+          <span>Total propiedades</span>
+          <strong>{data ? rows.length : "—"}</strong>
+          <small>Registradas en PostgreSQL</small>
+        </div>
+        <div>
+          <span>Alquiladas</span>
+          <strong>{data ? rented : "—"}</strong>
+          <small>Ocupación actual</small>
+        </div>
+        <div>
+          <span>Disponibles</span>
+          <strong>{data ? available : "—"}</strong>
+          <small>Listas para alquilar</small>
+        </div>
+        <div>
+          <span>En mantenimiento</span>
+          <strong>{data ? maintenance : "—"}</strong>
+          <small>Fuera de disponibilidad</small>
+        </div>
+      </section>
+      <article className="content-card table-card">
+        <div className="module-toolbar">
+          <div className="module-tabs">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                className={statusFilter === tab.key ? "active" : ""}
+                onClick={() => setStatusFilter(tab.key)}
+              >
+                {tab.label} {tab.count}
+              </button>
+            ))}
+          </div>
+          <div className="toolbar-actions">
+            <label className="table-search">
+              <Search size={15} />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar propiedad..."
+              />
+            </label>
+          </div>
+        </div>
+        {actionError && <div className="table-action-error">{actionError}</div>}
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>PROPIEDAD</th>
+                <th>PROPIETARIO</th>
+                <th>CARACTERÍSTICAS</th>
+                <th>ESTADO</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data === null ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="table-empty">
+                      <LoaderCircle className="spin" size={22} />
+                      <strong>Cargando propiedades…</strong>
+                    </div>
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="table-empty">
+                      <Building2 size={25} />
+                      <strong>Aún no hay propiedades registradas</strong>
+                      <small>
+                        Usa “Nueva propiedad” para crear la primera.
+                      </small>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredRows.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="table-empty compact">
+                      <Search size={23} />
+                      <strong>No hay resultados para esta búsqueda</strong>
+                      <small>
+                        Prueba con otro nombre, código, ciudad o estado.
+                      </small>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map((property) => (
+                  <tr key={property.id}>
+                    <td>
+                      <div className="entity-cell">
+                        <span className="property-thumb">
+                          <Building2 size={18} />
+                        </span>
+                        <div>
+                          <strong>{property.name}</strong>
+                          <small>
+                            {property.address_line}, {property.city} ·{" "}
+                            {property.code}
+                          </small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <strong className="body-strong">
+                        {property.owner?.name ?? "Sin asignar"}
+                      </strong>
+                      <small className="d-block">
+                        {property.owner?.email ?? typeLabel[property.type]}
+                      </small>
+                    </td>
+                    <td>
+                      <strong>
+                        {property.bedrooms ?? 0} hab. ·{" "}
+                        {property.bathrooms ?? 0} baños
+                      </strong>
+                      <small className="d-block">
+                        {property.area_m2
+                          ? `${property.area_m2} m²`
+                          : typeLabel[property.type]}
+                      </small>
+                    </td>
+                    <td>
+                      <Status value={statusLabel[property.status]} />
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          className="icon-action"
+                          aria-label={`Editar ${property.name}`}
+                          title="Editar"
+                          onClick={() => onEdit(property)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          className="icon-action danger"
+                          aria-label={`Eliminar ${property.name}`}
+                          title="Eliminar"
+                          disabled={deletingId === property.id}
+                          onClick={() => void remove(property)}
+                        >
+                          {deletingId === property.id ? (
+                            <LoaderCircle className="spin" size={15} />
+                          ) : (
+                            <Trash2 size={15} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-foot">
+          <span>
+            Mostrando {filteredRows.length} de {rows.length} propiedades
+          </span>
+          <div>
+            <button disabled>Anterior</button>
+            <button disabled>Siguiente</button>
+          </div>
+        </div>
+      </article>
+    </>
+  );
 }
 
-function SettingsView({ notify }: { notify: (message: string) => void }) {
-  const [accent, setAccent] = useState("#2d7157");
-  return <div className="settings-layout"><aside className="settings-nav"><button className="active">General</button><button>Marca y apariencia</button><button>Fiscalidad</button><button>Pagos</button><button>Notificaciones</button><button>Plantillas</button><button>Seguridad y auditoría</button></aside><section className="settings-content"><article className="settings-section"><div className="settings-heading"><div><h3>Empresa y localización</h3><p>Datos que aparecerán en contratos, recibos y comunicaciones.</p></div></div><div className="row g-3"><div className="col-md-6"><label className="form-label">Nombre comercial</label><input className="form-control" defaultValue="Rentora Gestión Patrimonial" /></div><div className="col-md-6"><label className="form-label">País</label><select className="form-select" defaultValue="ES"><option value="ES">España</option><option value="MX">México</option><option value="CO">Colombia</option><option value="US">Estados Unidos</option></select></div><div className="col-md-6"><label className="form-label">Moneda</label><select className="form-select"><option>EUR — Euro (€)</option><option>USD — Dólar ($)</option><option>MXN — Peso mexicano</option><option>COP — Peso colombiano</option></select></div><div className="col-md-6"><label className="form-label">Zona horaria</label><select className="form-select"><option>Europe/Madrid (UTC+2)</option><option>America/Mexico_City</option><option>America/Bogota</option></select></div><div className="col-md-6"><label className="form-label">Teléfono</label><input className="form-control" defaultValue="+34 910 245 862" /></div><div className="col-md-6"><label className="form-label">Dirección fiscal</label><input className="form-control" defaultValue="C. Serrano 55, 28006 Madrid" /></div></div></article><article className="settings-section"><div className="settings-heading"><div><h3>Apariencia del sistema</h3><p>Personaliza la experiencia de tu equipo e inquilinos.</p></div></div><div className="appearance-row"><div className="logo-upload"><span>R</span><div><strong>Logo de empresa</strong><small>PNG o JPG · Máximo 2 MB</small></div><button>Cambiar</button></div><div className="color-setting"><label>Color principal</label><div><input type="color" value={accent} onChange={e => setAccent(e.target.value)} /><code>{accent.toUpperCase()}</code></div></div></div></article><article className="settings-section"><div className="settings-heading"><div><h3>Fiscalidad y documentos</h3><p>Impuestos y formatos predeterminados para operaciones.</p></div></div><div className="row g-3"><div className="col-md-4"><label className="form-label">Impuesto</label><select className="form-select"><option>IVA</option><option>GST</option><option>Sin impuesto</option></select></div><div className="col-md-4"><label className="form-label">Porcentaje</label><div className="input-group"><input className="form-control" defaultValue="21" /><span className="input-group-text">%</span></div></div><div className="col-md-4"><label className="form-label">Formato de recibo</label><select className="form-select"><option>Clásico profesional</option><option>Compacto</option></select></div></div></article><div className="settings-actions"><span>Último guardado: hoy, 10:32</span><button className="btn-save" onClick={() => notify("Configuración guardada correctamente")}>Guardar cambios</button></div></section></div>;
+function TenantsView({
+  data,
+  currency,
+  onEdit,
+  onDelete,
+}: {
+  data: ApiTenant[] | null;
+  currency: string;
+  onEdit: (tenant: ApiTenant) => void;
+  onDelete: (tenant: ApiTenant) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "active" | "balance" | "inactive">(
+    "all",
+  );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+  const rows = data ?? [];
+  const active = rows.filter((tenant) => tenant.status === "active").length;
+  const withBalance = rows.filter((tenant) => tenant.balance_minor > 0).length;
+  const inactive = rows.filter((tenant) => tenant.status === "inactive").length;
+  const filteredRows = rows.filter((tenant) => {
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "balance"
+        ? tenant.balance_minor > 0
+        : tenant.status === filter);
+    const term = search.trim().toLocaleLowerCase("es");
+    const matchesSearch =
+      term === "" ||
+      [
+        tenant.name,
+        tenant.email,
+        tenant.phone ?? "",
+        tenant.active_lease?.property?.name ?? "",
+      ].some((value) => value.toLocaleLowerCase("es").includes(term));
+    return matchesFilter && matchesSearch;
+  });
+  const tabs = [
+    { key: "all" as const, label: "Todos", count: rows.length },
+    { key: "active" as const, label: "Activos", count: active },
+    { key: "balance" as const, label: "Con saldo", count: withBalance },
+    { key: "inactive" as const, label: "Archivados", count: inactive },
+  ];
+
+  const remove = async (tenant: ApiTenant) => {
+    if (!window.confirm(`¿Archivar a ${tenant.name}?`)) return;
+    setDeletingId(tenant.id);
+    setActionError("");
+    try {
+      await onDelete(tenant);
+    } catch (caught) {
+      setActionError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudo archivar el inquilino.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const initials = (name: string) =>
+    name
+      .split(" ")
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  const date = (value?: string | null) =>
+    value
+      ? new Intl.DateTimeFormat("es-ES").format(
+          new Date(`${value.slice(0, 10)}T00:00:00`),
+        )
+      : "—";
+
+  return (
+    <>
+      <section className="info-banner">
+        <div className="banner-icon">
+          <MessageSquareText size={19} />
+        </div>
+        <div>
+          <strong>Comunicación centralizada</strong>
+          <p>
+            Todos los mensajes, avisos de cobro e incidencias quedan asociados
+            al perfil del inquilino.
+          </p>
+        </div>
+        <button>
+          Ver bandeja <ChevronRight size={14} />
+        </button>
+      </section>
+      <article className="content-card table-card">
+        <div className="module-toolbar">
+          <div className="module-tabs">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                className={filter === tab.key ? "active" : ""}
+                onClick={() => setFilter(tab.key)}
+              >
+                {tab.label} {tab.count}
+              </button>
+            ))}
+          </div>
+          <div className="toolbar-actions">
+            <label className="table-search">
+              <Search size={15} />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar inquilino..."
+              />
+            </label>
+          </div>
+        </div>
+        {actionError && <div className="table-action-error">{actionError}</div>}
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>INQUILINO</th>
+                <th>PROPIEDAD</th>
+                <th>DESDE</th>
+                <th>SALDO</th>
+                <th>ESTADO</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data === null ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="table-empty">
+                      <LoaderCircle className="spin" size={22} />
+                      <strong>Cargando inquilinos…</strong>
+                    </div>
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="table-empty">
+                      <UsersRound size={25} />
+                      <strong>Aún no hay inquilinos registrados</strong>
+                      <small>Usa “Nuevo inquilino” para crear el primero.</small>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredRows.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="table-empty compact">
+                      <Search size={23} />
+                      <strong>No hay resultados para esta búsqueda</strong>
+                      <small>Prueba con otro nombre, correo o propiedad.</small>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map((tenant) => (
+                  <tr key={tenant.id}>
+                    <td>
+                      <div className="entity-cell">
+                        <span className="avatar">{initials(tenant.name)}</span>
+                        <div>
+                          <strong>{tenant.name}</strong>
+                          <small>{tenant.email}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <strong className="body-strong">
+                        {tenant.active_lease?.property?.name ??
+                          "Sin contrato activo"}
+                      </strong>
+                      <small className="d-block">
+                        {tenant.active_lease?.code ??
+                          tenant.phone ??
+                          "Sin teléfono"}
+                      </small>
+                    </td>
+                    <td>{date(tenant.active_lease?.start_date)}</td>
+                    <td>
+                      <strong
+                        className={
+                          tenant.balance_minor > 0 ? "text-danger" : ""
+                        }
+                      >
+                        {formatMoney(tenant.balance_minor, currency)}
+                      </strong>
+                    </td>
+                    <td>
+                      <Status
+                        value={
+                          tenant.status === "inactive"
+                            ? "Archivado"
+                            : tenant.balance_minor > 0
+                              ? "Atrasado"
+                              : "Al día"
+                        }
+                      />
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          className="icon-action"
+                          aria-label={`Editar ${tenant.name}`}
+                          title="Editar"
+                          onClick={() => onEdit(tenant)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          className="icon-action danger"
+                          aria-label={`Archivar ${tenant.name}`}
+                          title="Archivar"
+                          disabled={deletingId === tenant.id}
+                          onClick={() => void remove(tenant)}
+                        >
+                          {deletingId === tenant.id ? (
+                            <LoaderCircle className="spin" size={15} />
+                          ) : (
+                            <Trash2 size={15} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-foot">
+          <span>
+            Mostrando {filteredRows.length} de {rows.length} inquilinos
+          </span>
+          <div>
+            <button disabled>Anterior</button>
+            <button disabled>Siguiente</button>
+          </div>
+        </div>
+      </article>
+    </>
+  );
 }
 
-export default function RentalDashboard() {
-  const [page, setPage] = useState<PageKey>("panel");
+function ContractsView({
+  data,
+  currency,
+  onEdit,
+  onDelete,
+  onRenew,
+  onActivateRenewal,
+  onGenerate,
+  onDownloadPdf,
+}: {
+  data: ApiContract[] | null;
+  currency: string;
+  onEdit: (contract: ApiContract) => void;
+  onDelete: (contract: ApiContract) => Promise<void>;
+  onRenew: (contract: ApiContract) => Promise<void>;
+  onActivateRenewal: (contract: ApiContract) => Promise<void>;
+  onGenerate: (contract: ApiContract) => Promise<void>;
+  onDownloadPdf: (contract: ApiContract) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "active" | "draft" | "expired">("all");
+  const [workingId, setWorkingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
+  const [today] = useState(() => new Date());
+  const rows = data ?? [];
+  const active = rows.filter((contract) => contract.status === "active").length;
+  const draft = rows.filter((contract) => contract.status === "draft").length;
+  const expiring = rows.filter((contract) => {
+    const days = (new Date(`${contract.end_date.slice(0, 10)}T00:00:00`).getTime() - today.getTime()) / 86400000;
+    return contract.status === "active" && days >= 0 && days <= 30;
+  }).length;
+  const filteredRows = rows.filter((contract) => {
+    const matchesFilter = filter === "all" || contract.status === filter;
+    const term = search.trim().toLocaleLowerCase("es");
+    return matchesFilter && (term === "" || [contract.code, contract.property.name, contract.tenant.name].some((value) => value.toLocaleLowerCase("es").includes(term)));
+  });
+  const statusLabel = (contract: ApiContract) => {
+    if (contract.status === "active") return contract.end_date <= new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10) ? "Vence pronto" : "Activo";
+    return { draft: "Borrador", expired: "Vencido", terminated: "Finalizado" }[contract.status];
+  };
+  const date = (value: string) => new Intl.DateTimeFormat("es-ES").format(new Date(`${value.slice(0, 10)}T00:00:00`));
+  const execute = async (contract: ApiContract, action: "generate" | "delete" | "pdf" | "renew" | "activate") => {
+    if (action === "delete" && !window.confirm(`¿Eliminar el borrador ${contract.code}?`)) return;
+    setWorkingId(contract.id);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      if (action === "generate") await onGenerate(contract);
+      else if (action === "pdf") await onDownloadPdf(contract);
+      else if (action === "renew") {
+        await onRenew(contract);
+        setActionSuccess(`Se creó el borrador de renovación de ${contract.code}.`);
+      }
+      else if (action === "activate") {
+        await onActivateRenewal(contract);
+        setActionSuccess(`La renovación ${contract.code} está activa y el contrato anterior se cerró.`);
+      }
+      else await onDelete(contract);
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "No se pudo completar la operación.");
+    } finally {
+      setWorkingId(null);
+    }
+  };
+
+  return (
+    <>
+      <section className="contract-summary">
+        <div>
+          <span className="summary-icon green">
+            <FileSignature size={20} />
+          </span>
+          <div>
+            <strong>{data ? active : "—"}</strong>
+            <small>Contratos activos</small>
+          </div>
+        </div>
+        <div>
+          <span className="summary-icon amber">
+            <Clock3 size={20} />
+          </span>
+          <div>
+            <strong>{data ? expiring : "—"}</strong>
+            <small>Vencen en 30 días</small>
+          </div>
+        </div>
+        <div>
+          <span className="summary-icon blue">
+            <ReceiptText size={20} />
+          </span>
+          <div>
+            <strong>{data ? formatMoney(rows.filter((contract) => contract.status === "active").reduce((sum, contract) => sum + contract.monthly_rent_minor, 0), currency) : "—"}</strong>
+            <small>Renta mensual generada</small>
+          </div>
+        </div>
+      </section>
+      <article className="content-card table-card">
+        <div className="module-toolbar">
+          <div className="module-tabs">
+            {[
+              { key: "all" as const, label: "Todos", count: rows.length },
+              { key: "active" as const, label: "Activos", count: active },
+              { key: "draft" as const, label: "Borradores", count: draft },
+              { key: "expired" as const, label: "Vencidos", count: rows.filter((contract) => contract.status === "expired").length },
+            ].map((tab) => (
+              <button key={tab.key} className={filter === tab.key ? "active" : ""} onClick={() => setFilter(tab.key)}>{tab.label} {tab.count}</button>
+            ))}
+          </div>
+          <div className="toolbar-actions">
+            <label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar contrato..." /></label>
+          </div>
+        </div>
+        {actionError && <div className="table-action-error">{actionError}</div>}
+        {actionSuccess && <div className="table-action-success">{actionSuccess}</div>}
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>CONTRATO</th>
+                <th>PROPIEDAD / INQUILINO</th>
+                <th>VIGENCIA</th>
+                <th>RENTA</th>
+                <th>ESTADO</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data === null ? <tr><td colSpan={6}><div className="table-empty"><LoaderCircle className="spin" size={22} /><strong>Cargando contratos…</strong></div></td></tr> : rows.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><FileSignature size={25} /><strong>Aún no hay contratos registrados</strong><small>Usa “Nuevo contrato” para formalizar el primero.</small></div></td></tr> : filteredRows.length === 0 ? <tr><td colSpan={6}><div className="table-empty compact"><Search size={23} /><strong>No hay resultados para esta búsqueda</strong></div></td></tr> : filteredRows.map((contract) => (
+                <tr key={contract.id}>
+                  <td>
+                    <div className="document-cell">
+                      <FileText size={17} />
+                      <strong>{contract.code}</strong>
+                    </div>
+                  </td>
+                  <td>
+                    <strong className="body-strong">{contract.property.name}</strong>
+                    <small className="d-block">{contract.tenant.name}</small>
+                  </td>
+                  <td>{date(contract.start_date)} — {date(contract.end_date)}</td>
+                  <td>
+                    <strong>{formatMoney(contract.monthly_rent_minor, contract.currency)}</strong>
+                  </td>
+                  <td>
+                    <Status value={statusLabel(contract)} />
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      <button className="icon-action" aria-label={`Descargar contrato ${contract.code}`} title="Descargar contrato PDF" disabled={workingId === contract.id} onClick={() => void execute(contract, "pdf")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />}</button>
+                      <button className="icon-action" aria-label={`Editar ${contract.code}`} title="Editar" onClick={() => onEdit(contract)}><Pencil size={15} /></button>
+                      {contract.status === "active" && <button className="icon-action" aria-label={`Generar recibos de ${contract.code}`} title="Generar recibos" disabled={workingId === contract.id} onClick={() => void execute(contract, "generate")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <ReceiptText size={15} />}</button>}
+                      {contract.status !== "draft" && <button className="icon-action" aria-label={`Crear renovación de ${contract.code}`} title="Crear borrador de renovación" disabled={workingId === contract.id} onClick={() => void execute(contract, "renew")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <FilePlus2 size={15} />}</button>}
+                      {contract.status === "draft" && contract.previous_lease_id && <button className="icon-action" aria-label={`Activar renovación ${contract.code}`} title="Activar renovación" disabled={workingId === contract.id} onClick={() => void execute(contract, "activate")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}</button>}
+                      {contract.status === "draft" && <button className="icon-action danger" aria-label={`Eliminar ${contract.code}`} title="Eliminar borrador" disabled={workingId === contract.id} onClick={() => void execute(contract, "delete")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-foot"><span>Mostrando {filteredRows.length} de {rows.length} contratos</span><div><button disabled>Anterior</button><button disabled>Siguiente</button></div></div>
+      </article>
+    </>
+  );
+}
+
+function DocumentsView({
+  user,
+  data,
+  contracts,
+  onUpload,
+  onDownload,
+  onDelete,
+}: {
+  user: AuthUser;
+  data: ApiDocument[] | null;
+  contracts: ApiContract[] | null;
+  onUpload: (payload: DocumentPayload) => Promise<void>;
+  onDownload: (document: ApiDocument) => Promise<void>;
+  onDelete: (documentId: string) => Promise<void>;
+}) {
+  const [leaseId, setLeaseId] = useState("");
+  const [type, setType] = useState<ApiDocument["type"]>("contract");
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const manager = user.role !== "tenant";
+  const labels: Record<ApiDocument["type"], string> = {
+    contract: "Contrato",
+    identity: "Identificación",
+    property: "Propiedad",
+    receipt: "Recibo",
+    maintenance: "Mantenimiento",
+    other: "Otro",
+  };
+  const rows = data ?? [];
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!file || !leaseId) {
+      setError("Selecciona un contrato y un archivo.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    try {
+      await onUpload({ file, type, lease_id: leaseId });
+      setFile(null);
+      setType("contract");
+      event.currentTarget.reset();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo subir el documento.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const download = async (document: ApiDocument) => {
+    setDownloadingId(document.id);
+    setError("");
+    try {
+      await onDownload(document);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo descargar el documento.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const remove = async (document: ApiDocument) => {
+    if (!window.confirm(`¿Eliminar ${document.name}?`)) return;
+    setDeletingId(document.id);
+    setError("");
+    try {
+      await onDelete(document.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo eliminar el documento.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <section className="documents-view">
+      {manager && (
+        <form className="content-card document-upload-card" onSubmit={submit}>
+          <div className="section-head">
+            <div><span>ARCHIVO PRIVADO</span><h3>Subir un documento</h3></div>
+            <ShieldCheck size={21} />
+          </div>
+          <p className="document-helper">El archivo queda protegido y solo será visible para el equipo autorizado y el inquilino del contrato.</p>
+          <div className="row g-3 align-items-end">
+            <div className="col-12 col-lg-4">
+              <label className="form-label" htmlFor="document-lease">Contrato</label>
+              <select id="document-lease" className="form-select" value={leaseId} onChange={(event) => setLeaseId(event.target.value)} required>
+                <option value="">Seleccionar contrato</option>
+                {(contracts ?? []).map((contract) => <option key={contract.id} value={contract.id}>{contract.code} · {contract.tenant.name} · {contract.property.name}</option>)}
+              </select>
+            </div>
+            <div className="col-6 col-lg-2">
+              <label className="form-label" htmlFor="document-type">Tipo</label>
+              <select id="document-type" className="form-select" value={type} onChange={(event) => setType(event.target.value as ApiDocument["type"])}>
+                {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="col-12 col-lg-4">
+              <label className="form-label" htmlFor="document-file">Archivo</label>
+              <input id="document-file" className="form-control" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} required />
+            </div>
+            <div className="col-6 col-lg-2 d-grid">
+              <button className="btn-save" type="submit" disabled={uploading || (contracts ?? []).length === 0}>
+                {uploading ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />}
+                {uploading ? "Subiendo" : "Subir"}
+              </button>
+            </div>
+          </div>
+          <small className="document-limit">PDF, imágenes o Word · máximo 10 MB</small>
+        </form>
+      )}
+
+      {error && <div className="alert alert-danger mt-3" role="alert">{error}</div>}
+
+      <article className="content-card document-list-card mt-3">
+        <div className="section-head">
+          <div><span>{manager ? "REPOSITORIO" : "MI ARCHIVO"}</span><h3>{manager ? "Documentos registrados" : "Contrato y documentos"}</h3></div>
+          <span className="document-count">{data === null ? "…" : `${rows.length} archivo${rows.length === 1 ? "" : "s"}`}</span>
+        </div>
+        {data === null ? (
+          <div className="table-empty"><LoaderCircle className="spin" size={24} /><strong>Cargando documentos…</strong></div>
+        ) : rows.length === 0 ? (
+          <div className="table-empty"><FileText size={26} /><strong>Aún no hay documentos disponibles</strong><small>{manager ? "Sube el contrato firmado u otro archivo asociado." : "El propietario todavía no ha compartido archivos de tu alquiler."}</small></div>
+        ) : (
+          <div className="document-grid">
+            {rows.map((document) => (
+              <div className="document-item" key={document.id}>
+                <span className="document-file-icon"><FileText size={21} /></span>
+                <div className="document-info">
+                  <div><Status value={labels[document.type]} /><small>{new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(document.created_at))}</small></div>
+                  <strong title={document.name}>{document.name}</strong>
+                  <p>{document.lease?.code ?? "Sin contrato"} · {document.property?.name ?? document.tenant?.name ?? "Documento general"}</p>
+                  <small>{document.mime_type} · {document.size_bytes < 1048576 ? `${Math.max(1, Math.round(document.size_bytes / 1024))} KB` : `${(document.size_bytes / 1048576).toFixed(1)} MB`}</small>
+                </div>
+                <div className="document-actions">
+                  <button className="icon-action" type="button" onClick={() => void download(document)} disabled={downloadingId === document.id} title="Descargar documento" aria-label={`Descargar ${document.name}`}>
+                    {downloadingId === document.id ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+                  </button>
+                  {manager && <button className="icon-action danger" type="button" onClick={() => void remove(document)} disabled={deletingId === document.id} title="Eliminar documento" aria-label={`Eliminar ${document.name}`}>
+                    {deletingId === document.id ? <LoaderCircle className="spin" size={16} /> : <Trash2 size={16} />}
+                  </button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </article>
+    </section>
+  );
+}
+
+function PaymentsView({
+  contracts,
+  currency,
+}: {
+  contracts: ApiContract[] | null;
+  currency: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
+  const rows = (contracts ?? []).flatMap((contract) =>
+    contract.invoices.map((invoice) => ({ ...invoice, contract })),
+  );
+  const pending = rows.filter((invoice) => invoice.status === "pending");
+  const overdue = rows.filter((invoice) => invoice.status === "overdue");
+  const paid = rows.filter((invoice) => invoice.status === "paid");
+  const filteredRows = rows.filter((invoice) => {
+    const matchesFilter = filter === "all" || invoice.status === filter;
+    const term = search.trim().toLocaleLowerCase("es");
+    return matchesFilter && (term === "" || [invoice.code, invoice.contract.tenant.name, invoice.contract.property.name].some((value) => value.toLocaleLowerCase("es").includes(term)));
+  });
+  const paymentMethod = (method?: string) =>
+    ({ cash: "Efectivo", bank_transfer: "Transferencia", card: "Tarjeta", direct_debit: "Domiciliación", other: "Otro" })[method ?? ""] ?? "—";
+  const statusLabel = (status: string) =>
+    ({ pending: "Pendiente", overdue: "Atrasado", paid: "Pagado", cancelled: "Anulado" })[status] ?? status;
+  const date = (value: string) => new Intl.DateTimeFormat("es-ES").format(new Date(`${value.slice(0, 10)}T00:00:00`));
+  const collected = rows.reduce((sum, invoice) => sum + invoice.total_minor - invoice.balance_minor, 0);
+  const downloadReceipt = (invoice: (typeof rows)[number]) => {
+    const escapePdf = (value: string) => value.replace(/([\\()])/g, "\\$1");
+    const lines = [
+      ["RECIBO DE RENTA", 20],
+      [`N.º ${invoice.code}`, 12],
+      [`Inquilino: ${invoice.contract.tenant.name}`, 11],
+      [`Propiedad: ${invoice.contract.property.name}`, 11],
+      [`Periodo: ${date(invoice.period)}`, 11],
+      [`Vencimiento: ${date(invoice.due_at)}`, 11],
+      [`Importe total: ${formatMoney(invoice.total_minor, invoice.currency)}`, 12],
+      [`Saldo pendiente: ${formatMoney(invoice.balance_minor, invoice.currency)}`, 12],
+      [`Estado: ${statusLabel(invoice.status)}`, 11],
+      ["Documento generado por Rentora", 9],
+    ] as const;
+    let y = 790;
+    const content = lines.map(([line, size], index) => {
+      const command = `BT /F1 ${size} Tf 54 ${y} Td (${escapePdf(line)}) Tj ET`;
+      y -= index === 0 ? 34 : 24;
+      return command;
+    }).join("\n");
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+      `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objects.forEach((object, index) => {
+      offsets.push(new TextEncoder().encode(pdf).length);
+      pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const xrefOffset = new TextEncoder().encode(pdf).length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    pdf += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+    link.download = `${invoice.code.toLowerCase()}-recibo.pdf`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
+  return (
+    <>
+      <section className="finance-overview">
+        <div className="finance-main">
+          <span>COBRADO ACUMULADO</span>
+          <strong>{contracts ? formatMoney(collected, currency) : "—"}</strong>
+          <small>
+            <TrendingUp size={14} /> Recibos conciliados
+          </small>
+        </div>
+        <div>
+          <span>PENDIENTE</span>
+          <strong>{contracts ? formatMoney(pending.reduce((sum, invoice) => sum + invoice.balance_minor, 0), currency) : "—"}</strong>
+          <small>{pending.length} recibos</small>
+        </div>
+        <div>
+          <span>ATRASADO</span>
+          <strong className="text-danger">{contracts ? formatMoney(overdue.reduce((sum, invoice) => sum + invoice.balance_minor, 0), currency) : "—"}</strong>
+          <small>{overdue.length} recibos</small>
+        </div>
+        <div>
+          <span>PAGADOS</span>
+          <strong>{contracts ? formatMoney(paid.reduce((sum, invoice) => sum + invoice.total_minor, 0), currency) : "—"}</strong>
+          <small>{paid.length} recibos</small>
+        </div>
+      </section>
+      <article className="content-card table-card">
+        <div className="module-toolbar">
+          <div className="module-tabs">
+            {[
+              { key: "all" as const, label: "Todos", count: rows.length },
+              { key: "pending" as const, label: "Pendientes", count: pending.length },
+              { key: "paid" as const, label: "Pagados", count: paid.length },
+              { key: "overdue" as const, label: "Atrasados", count: overdue.length },
+            ].map((tab) => <button key={tab.key} className={filter === tab.key ? "active" : ""} onClick={() => setFilter(tab.key)}>{tab.label} {tab.count}</button>)}
+          </div>
+          <div className="toolbar-actions"><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar recibo o inquilino..." /></label></div>
+        </div>
+        <div className="table-responsive">
+          <table className="table align-middle">
+            <thead>
+              <tr>
+                <th>RECIBO</th>
+                <th>INQUILINO / PROPIEDAD</th>
+                <th>VENCIMIENTO</th>
+                <th>MÉTODO</th>
+                <th>IMPORTE</th>
+                <th>ESTADO</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {contracts === null ? <tr><td colSpan={7}><div className="table-empty"><LoaderCircle className="spin" size={22} /><strong>Cargando cobros…</strong></div></td></tr> : rows.length === 0 ? <tr><td colSpan={7}><div className="table-empty"><ReceiptText size={25} /><strong>Aún no hay recibos generados</strong><small>Activa un contrato y genera sus rentas para comenzar.</small></div></td></tr> : filteredRows.length === 0 ? <tr><td colSpan={7}><div className="table-empty compact"><Search size={23} /><strong>No hay resultados para esta búsqueda</strong></div></td></tr> : filteredRows.map((invoice) => (
+                <tr key={invoice.id}>
+                  <td>
+                    <strong className="receipt-code">{invoice.code}</strong>
+                  </td>
+                  <td>
+                    <strong className="body-strong">{invoice.contract.tenant.name}</strong>
+                    <small className="d-block">{invoice.contract.property.name}</small>
+                  </td>
+                  <td>{date(invoice.due_at)}</td>
+                  <td>{paymentMethod(invoice.payments?.[invoice.payments.length - 1]?.method)}</td>
+                  <td>
+                    <strong className={invoice.balance_minor > 0 ? "text-danger" : ""}>{formatMoney(invoice.balance_minor || invoice.total_minor, invoice.currency)}</strong>
+                  </td>
+                  <td>
+                    <Status value={statusLabel(invoice.status)} />
+                  </td>
+                  <td>
+                    <button className="icon-action" onClick={() => downloadReceipt(invoice)} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}><Download size={16} /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-foot"><span>Mostrando {filteredRows.length} de {rows.length} recibos</span><div><button disabled>Anterior</button><button disabled>Siguiente</button></div></div>
+      </article>
+    </>
+  );
+}
+
+function ExpensesView({
+  data,
+  currency,
+  onEdit,
+  onDelete,
+}: {
+  data: ApiExpense[] | null;
+  currency: string;
+  onEdit: (expense: ApiExpense) => void;
+  onDelete: (expense: ApiExpense) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const rows = data ?? [];
+  const total = rows.reduce((sum, expense) => sum + expense.amount_minor, 0);
+  const term = search.trim().toLocaleLowerCase("es");
+  const filtered = rows.filter((expense) =>
+    term === "" || [expense.description, expense.category, expense.vendor ?? "", expense.property.name]
+      .some((value) => value.toLocaleLowerCase("es").includes(term)),
+  );
+  const categoryLabel: Record<string, string> = {
+    maintenance: "Mantenimiento",
+    repair: "Reparación",
+    utilities: "Suministros",
+    insurance: "Seguro",
+    taxes: "Impuestos",
+    management: "Administración",
+    other: "Otro",
+  };
+  const remove = async (expense: ApiExpense) => {
+    if (!window.confirm(`¿Eliminar el gasto “${expense.description}”?`)) return;
+    setDeletingId(expense.id);
+    try {
+      await onDelete(expense);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <article className="content-card table-card expenses-card">
+      <div className="section-head">
+        <div>
+          <span>GASTOS POR PROPIEDAD</span>
+          <h3>Registro de gastos</h3>
+        </div>
+        <strong className="expense-total">{data ? formatMoney(total, currency) : "—"}</strong>
+      </div>
+      <div className="module-toolbar">
+        <p className="toolbar-caption">Mantenimiento, suministros, impuestos y proveedores.</p>
+        <div className="toolbar-actions"><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar gasto o propiedad..." /></label></div>
+      </div>
+      <div className="table-responsive">
+        <table className="table align-middle">
+          <thead><tr><th>FECHA / CATEGORÍA</th><th>CONCEPTO</th><th>PROPIEDAD</th><th>PROVEEDOR</th><th>IMPORTE</th><th>FISCAL</th><th /></tr></thead>
+          <tbody>
+            {data === null ? <tr><td colSpan={7}><div className="table-empty"><LoaderCircle className="spin" size={22} /><strong>Cargando gastos…</strong></div></td></tr> : rows.length === 0 ? <tr><td colSpan={7}><div className="table-empty"><TrendingDown size={25} /><strong>Aún no hay gastos registrados</strong><small>Registra el primer gasto para calcular el flujo de caja real.</small></div></td></tr> : filtered.length === 0 ? <tr><td colSpan={7}><div className="table-empty compact"><Search size={23} /><strong>No hay resultados para esta búsqueda</strong></div></td></tr> : filtered.map((expense) => <tr key={expense.id}>
+              <td><strong className="body-strong">{new Intl.DateTimeFormat("es-ES").format(new Date(`${expense.incurred_at.slice(0, 10)}T00:00:00`))}</strong><small className="d-block">{categoryLabel[expense.category] ?? expense.category}</small></td>
+              <td><strong className="body-strong">{expense.description}</strong>{expense.document_key && <small className="d-block">{expense.document_key}</small>}</td>
+              <td><strong className="body-strong">{expense.property.name}</strong><small className="d-block">{expense.property.code}</small></td>
+              <td>{expense.vendor ?? "—"}</td>
+              <td><strong className="text-danger">− {formatMoney(expense.amount_minor, expense.currency)}</strong></td>
+              <td><Status value={expense.deductible ? "Deducible" : "No deducible"} /></td>
+              <td><div className="row-actions"><button className="icon-action" onClick={() => onEdit(expense)} aria-label={`Editar ${expense.description}`} title="Editar"><Pencil size={15} /></button><button className="icon-action danger" onClick={() => void remove(expense)} disabled={deletingId === expense.id} aria-label={`Eliminar ${expense.description}`} title="Eliminar">{deletingId === expense.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}</button></div></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-foot"><span>Mostrando {filtered.length} de {rows.length} gastos</span></div>
+    </article>
+  );
+}
+
+function TicketsView({
+  data,
+  onOpen,
+}: {
+  data: ApiTicket[] | null;
+  onOpen: (ticket: ApiTicket) => void;
+}) {
+  const rows = data ?? [];
+  const columns: { status: ApiTicket["status"]; label: string }[] = [
+    { status: "open", label: "ABIERTOS" },
+    { status: "in_progress", label: "EN PROCESO" },
+    { status: "resolved", label: "RESUELTOS" },
+  ];
+  const open = rows.filter((ticket) => ticket.status === "open").length;
+  const inProgress = rows.filter((ticket) => ticket.status === "in_progress").length;
+  const resolved = rows.filter((ticket) => ticket.status === "resolved").length;
+
+  return (
+    <div className="ticket-layout">
+      <section className="ticket-board">
+        {data === null ? <div className="table-empty"><LoaderCircle className="spin" size={22} /><strong>Cargando incidencias…</strong></div> : columns.map((column) => {
+          const tickets = rows.filter((ticket) => ticket.status === column.status);
+          return <div className="ticket-column" key={column.status}><div className="ticket-column-head"><span>{column.label}</span><b>{tickets.length}</b></div>{tickets.length ? tickets.map((ticket) => <TicketCard key={ticket.id} ticket={ticket} onOpen={onOpen} />) : <p className="ticket-thread-empty">Sin incidencias</p>}</div>;
+        })}
+      </section>
+      <aside className="support-card">
+        <span className="support-icon">
+          <Headphones size={22} />
+        </span>
+        <h3>Centro de atención</h3>
+        <p>Incidencias activas</p>
+        <strong>{data ? open + inProgress : "—"}</strong>
+        <div>
+          <span>Abiertas</span>
+          <b>{data ? open : "—"}</b>
+        </div>
+        <div>
+          <span>Resueltas</span>
+          <b>{data ? resolved : "—"}</b>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function TicketCard({
+  ticket,
+  onOpen,
+}: {
+  ticket: ApiTicket;
+  onOpen: (ticket: ApiTicket) => void;
+}) {
+  const priority = { low: "Baja", medium: "Media", high: "Alta", urgent: "Urgente" }[ticket.priority];
+  const date = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(ticket.updated_at));
+  return (
+    <button className="ticket-card" onClick={() => onOpen(ticket)}>
+      <div className="ticket-meta">
+        <span>{ticket.code}</span>
+        <Status value={priority} />
+      </div>
+      <h4>{ticket.subject}</h4>
+      <p>
+        <Building2 size={13} /> {ticket.property.name}
+      </p>
+      {ticket.type === "maintenance" && <span className="ticket-maintenance-link"><Wrench size={13} /> Gestionar proveedor y coste</span>}
+      <div className="ticket-footer">
+        <span className="mini-avatar">
+          {ticket.tenant.name
+            .split(" ")
+            .map((n) => n[0])
+            .slice(0, 2)
+            .join("")}
+        </span>
+        <div>
+          <strong>{ticket.tenant.name}</strong>
+          <small>{date}</small>
+        </div>
+        <ChevronRight size={16} />
+      </div>
+    </button>
+  );
+}
+
+function ReportsView({
+  summary,
+  expenses,
+  properties,
+  contracts,
+  onExport,
+}: {
+  summary: DashboardSummary | null;
+  expenses: ApiExpense[] | null;
+  properties: ApiProperty[] | null;
+  contracts: ApiContract[] | null;
+  onExport: (filters?: FinancialReportFilters) => Promise<void>;
+}) {
+  const [filters, setFilters] = useState<FinancialReportFilters>({});
+  const [exporting, setExporting] = useState(false);
+  const currency = summary?.finance.currency ?? "EUR";
+  const income = summary?.finance.income_minor ?? 0;
+  const expenseTotal = summary?.finance.expenses_minor ?? 0;
+  const net = income - expenseTotal;
+  const margin = income > 0 ? (net / income) * 100 : 0;
+  const periodIsValid = !filters.from || !filters.to || filters.from <= filters.to;
+  const propertyFinancials = (properties ?? []).map((property) => {
+    const propertyContracts = (contracts ?? []).filter((contract) => contract.property.id === property.id);
+    const propertyIncome = propertyContracts.flatMap((contract) => contract.invoices)
+      .flatMap((invoice) => invoice.payments ?? [])
+      .filter((payment) => payment.status === "succeeded")
+      .reduce((total, payment) => total + payment.amount_minor, 0);
+    const propertyExpenses = (expenses ?? []).filter((expense) => expense.property.id === property.id)
+      .reduce((total, expense) => total + expense.amount_minor, 0);
+    const propertyNet = propertyIncome - propertyExpenses;
+    const roi = property.acquisition_cost_minor && property.acquisition_cost_minor > 0
+      ? (propertyNet / property.acquisition_cost_minor) * 100
+      : null;
+    return { property, income: propertyIncome, expenses: propertyExpenses, net: propertyNet, roi };
+  }).sort((left, right) => right.net - left.net);
+  const exportReport = async () => {
+    if (!periodIsValid || exporting) return;
+    setExporting(true);
+    try {
+      await onExport(filters);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const reportCards = [
+    {
+      icon: CircleDollarSign,
+      title: "Ingresos y gastos",
+      desc: "Flujo de caja consolidado por propiedad y periodo.",
+      updated: "Actualizado hoy",
+    },
+    {
+      icon: Gauge,
+      title: "Rentabilidad",
+      desc: "ROI bruto y neto, cap rate y evolución patrimonial.",
+      updated: "Actualizado hoy",
+    },
+    {
+      icon: KeyRound,
+      title: "Ocupación",
+      desc: "Ocupación, vacancia y rotación de cada unidad.",
+      updated: "Actualizado ayer",
+    },
+    {
+      icon: AlertTriangle,
+      title: "Morosidad",
+      desc: "Saldos pendientes, antigüedad y tasa de recuperación.",
+      updated: "Actualizado hoy",
+    },
+    {
+      icon: Wrench,
+      title: "Mantenimiento",
+      desc: "Costes, frecuencia, proveedores y tiempos de resolución.",
+      updated: "Actualizado ayer",
+    },
+    {
+      icon: FileSignature,
+      title: "Contratos",
+      desc: "Vencimientos, renovaciones e incrementos de renta.",
+      updated: "Actualizado hoy",
+    },
+  ];
+  return (
+    <>
+      <section className="report-highlight">
+        <div>
+          <span>FLUJO DE CAJA ACTUAL</span>
+          <h2>{summary ? formatMoney(net, currency) : "—"}</h2>
+          <p>Ingresos cobrados menos gastos registrados</p>
+        </div>
+        <div className="report-highlight-metrics">
+          <div><span>Ingresos</span><strong>{summary ? formatMoney(income, currency) : "—"}</strong></div>
+          <div><span>Gastos</span><strong>{summary ? formatMoney(expenseTotal, currency) : "—"}</strong></div>
+          <div><span>Margen</span><strong>{summary ? `${margin.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%` : "—"}</strong></div>
+          <div><span>Movimientos</span><strong>{expenses?.length ?? "—"}</strong></div>
+        </div>
+      </section>
+      <section className="report-export-panel">
+        <div>
+          <span>EXPORTACIÓN FINANCIERA</span>
+          <h3>Personaliza el periodo y la propiedad</h3>
+          <p>El archivo incluye resumen, flujo por propiedad y detalle de movimientos confirmados.</p>
+        </div>
+        <div className="report-export-controls">
+          <label>Desde<input type="date" value={filters.from ?? ""} onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value || undefined }))} /></label>
+          <label>Hasta<input type="date" value={filters.to ?? ""} onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value || undefined }))} /></label>
+          <label>Propiedad<select value={filters.property_id ?? ""} onChange={(event) => setFilters((current) => ({ ...current, property_id: event.target.value || undefined }))}><option value="">Todas las propiedades</option>{(properties ?? []).map((property) => <option key={property.id} value={property.id}>{property.code} · {property.name}</option>)}</select></label>
+          <button type="button" className="btn-save-property" disabled={!periodIsValid || exporting} onClick={() => void exportReport()}><Download size={16} />{exporting ? "Generando…" : "Exportar CSV"}</button>
+        </div>
+        {!periodIsValid && <p className="report-filter-error">La fecha “Desde” no puede ser posterior a “Hasta”.</p>}
+      </section>
+      <div className="report-grid">
+        {reportCards.map(({ icon: Icon, title, desc, updated }) => (
+          <article className="report-card" key={title}>
+            <span className="report-icon">
+              <Icon size={20} />
+            </span>
+            <div>
+              <h3>{title}</h3>
+              <p>{desc}</p>
+              <small>{updated}</small>
+            </div>
+            <button disabled={!periodIsValid || exporting} onClick={() => void exportReport()}>
+              <Download size={16} /> {exporting ? "Generando…" : "Exportar"}
+            </button>
+          </article>
+        ))}
+      </div>
+      <article className="content-card report-property-analysis">
+        <div className="section-head"><div><span>RENTABILIDAD POR PROPIEDAD</span><h3>Flujo neto y retorno registrado</h3></div><small>Basado en cobros confirmados y gastos contabilizados</small></div>
+        {properties === null || contracts === null || expenses === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : propertyFinancials.length === 0 ? <div className="table-empty compact"><BarChart3 size={24} /><strong>Aún no hay propiedades para analizar</strong></div> : <div className="table-responsive"><table className="app-table"><thead><tr><th>Propiedad</th><th>Ingresos</th><th>Gastos</th><th>Flujo neto</th><th>ROI sobre compra</th></tr></thead><tbody>{propertyFinancials.map(({ property, income: propertyIncome, expenses: propertyExpenses, net: propertyNet, roi }) => <tr key={property.id}><td><strong>{property.name}</strong><small>{property.code}</small></td><td className="amount-positive">{formatMoney(propertyIncome, currency)}</td><td className="amount-negative">{formatMoney(propertyExpenses, currency)}</td><td className={propertyNet >= 0 ? "amount-positive" : "amount-negative"}>{formatMoney(propertyNet, currency)}</td><td>{roi === null ? "Sin coste de compra" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 2 })}%`}</td></tr>)}</tbody></table></div>}
+      </article>
+    </>
+  );
+}
+
+/* eslint-disable jsx-a11y/label-has-associated-control -- Los rótulos preceden inmediatamente a su control Bootstrap. */
+function SettingsView({
+  organization,
+  settings,
+  auditLogs,
+  onSave,
+  notify,
+  isAdmin,
+  onCreateInvitation,
+  invitations,
+  onLoadInvitations,
+  onRevokeInvitation,
+}: {
+  organization: AuthUser["organization"];
+  settings: GlobalSettings;
+  auditLogs: ApiAuditLog[] | null;
+  onSave: (payload: SettingsPayload) => Promise<void>;
+  notify: (message: string) => void;
+  isAdmin: boolean;
+  onCreateInvitation: (payload: { name: string; email: string; role: "owner" | "tenant" }) => Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }>;
+  invitations: ApiInvitation[] | null;
+  onLoadInvitations: () => Promise<void>;
+  onRevokeInvitation: (id: string) => Promise<void>;
+}) {
+  const [accent, setAccent] = useState(settings.appearance?.accent ?? "#3874ff");
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.appearance?.logo_data_url ?? null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [activeSection, setActiveSection] = useState("settings-general");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [, setInvitationLink] = useState("");
+  useEffect(() => { if (isAdmin && invitations === null) void onLoadInvitations(); }, [isAdmin, invitations, onLoadInvitations]);
+  const invite = async () => {
+    const name = window.prompt("Nombre de la persona invitada");
+    const email = window.prompt("Email de la persona invitada");
+    const role = window.prompt("Rol: owner o tenant", "tenant");
+    if (!name || !email || (role !== "owner" && role !== "tenant")) return;
+    try {
+      const result = await onCreateInvitation({ name, email, role });
+      if (result.data.email_delivered) notify("Invitación enviada por email.");
+      else if (result.data.activation_url) { setInvitationLink(result.data.activation_url); await navigator.clipboard?.writeText(result.data.activation_url); notify("El email falló; se copió el enlace de respaldo."); }
+    } catch { notify("No se pudo crear la invitación."); }
+  };
+  const openSection = (section: string) => {
+    setActiveSection(section);
+    document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const paymentMethods = (["bank_transfer", "card", "direct_debit", "cash"] as const)
+      .filter((method) => form.has(`payment_${method}`));
+    if (paymentMethods.length === 0) {
+      notify("Activa al menos un método de pago.");
+      openSection("settings-payments");
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave({
+        organization: {
+          name: String(form.get("name")), country: String(form.get("country")),
+          currency: String(form.get("currency")), timezone: String(form.get("timezone")),
+          phone: String(form.get("phone")) || undefined, address: String(form.get("address")) || undefined,
+        },
+        settings: {
+          tax: { name: String(form.get("tax_name")), rate: Number(form.get("tax_rate")), receipt_format: String(form.get("receipt_format")) },
+          appearance: {
+            accent,
+            logo_data_url: logoDataUrl,
+            theme: String(form.get("theme")) as "light" | "dark" | "system",
+          },
+          documents: {
+            contract_format: String(form.get("contract_format")) as "professional" | "compact",
+            footer_text: String(form.get("contract_footer")) || undefined,
+          },
+          payments: {
+            methods: paymentMethods,
+            automatic_payments: form.has("automatic_payments"),
+            due_reminders: form.has("due_reminders"),
+          },
+          notifications: {
+            email_enabled: form.has("notification_email"),
+            whatsapp_enabled: form.has("notification_whatsapp"),
+            monthly_limit: Number(form.get("notification_limit")),
+            overdue_notice_days: Number(form.get("overdue_notice_days")),
+            lease_expiry_enabled: form.has("lease_expiry_enabled"),
+            lease_expiry_notice_days: Number(form.get("lease_expiry_notice_days")),
+          },
+          templates: {
+            rent_reminder_subject: String(form.get("rent_reminder_subject")),
+            rent_reminder_email: String(form.get("rent_reminder_email")),
+            rent_reminder_whatsapp: String(form.get("rent_reminder_whatsapp")),
+            lease_expiry_subject: String(form.get("lease_expiry_subject")),
+            lease_expiry_email: String(form.get("lease_expiry_email")),
+            lease_expiry_whatsapp: String(form.get("lease_expiry_whatsapp")),
+          },
+        },
+      });
+      setLastSavedAt(new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" }).format(new Date()));
+      notify("Configuración guardada correctamente");
+    } catch {
+      notify("No se pudo guardar la configuración. Revisa los datos e inténtalo de nuevo.");
+    } finally { setSaving(false); }
+  };
+  return (
+    <form className="settings-layout" onSubmit={save}>
+      <aside className="settings-nav">
+        <button type="button" className={activeSection === "settings-general" ? "active" : ""} onClick={() => openSection("settings-general")}>General</button>
+        <button type="button" className={activeSection === "settings-appearance" ? "active" : ""} onClick={() => openSection("settings-appearance")}>Marca y apariencia</button>
+        <button type="button" className={activeSection === "settings-tax" ? "active" : ""} onClick={() => openSection("settings-tax")}>Fiscalidad</button>
+        <button type="button" className={activeSection === "settings-payments" ? "active" : ""} onClick={() => openSection("settings-payments")}>Pagos</button>
+        <button type="button" className={activeSection === "settings-notifications" ? "active" : ""} onClick={() => openSection("settings-notifications")}>Notificaciones</button>
+        <button type="button" className={activeSection === "settings-templates" ? "active" : ""} onClick={() => openSection("settings-templates")}>Plantillas</button>
+        <button type="button" className={activeSection === "settings-security" ? "active" : ""} onClick={() => openSection("settings-security")}>Seguridad y auditoría</button>
+      </aside>
+      <section className="settings-content">
+        <article className="settings-section" id="settings-general">
+          <div className="settings-heading">
+            <div>
+              <h3>Empresa y localización</h3>
+              <p>
+                Datos que aparecerán en contratos, recibos y comunicaciones.
+              </p>
+            </div>
+          </div>
+          <div className="row g-3">
+            <div className="col-md-6">
+              <label className="form-label">Nombre comercial</label>
+              <input
+                className="form-control"
+                name="name"
+                defaultValue={organization.name}
+              />
+            </div>
+            <div className="col-md-6">
+              <label className="form-label">País</label>
+              <select className="form-select" name="country" defaultValue={organization.country}>
+                <option value="ES">España</option>
+                <option value="MX">México</option>
+                <option value="CO">Colombia</option>
+                <option value="US">Estados Unidos</option>
+              </select>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label">Moneda</label>
+              <select className="form-select" name="currency" defaultValue={organization.currency}>
+                <option value="EUR">EUR</option><option value="USD">USD</option><option value="MXN">MXN</option><option value="COP">COP</option>
+              </select>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label">Zona horaria</label>
+              <select className="form-select" name="timezone" defaultValue={organization.timezone ?? "Europe/Madrid"}>
+                <option value="Europe/Madrid">Europe/Madrid (UTC+2)</option><option value="America/Mexico_City">America/Mexico_City</option><option value="America/Bogota">America/Bogota</option>
+              </select>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label">Teléfono</label>
+              <input className="form-control" name="phone" defaultValue={organization.phone ?? ""} />
+            </div>
+            <div className="col-md-6">
+              <label className="form-label">Dirección fiscal</label>
+              <input
+                className="form-control"
+                name="address"
+                defaultValue={organization.address ?? ""}
+              />
+            </div>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-appearance">
+          <div className="settings-heading">
+            <div>
+              <h3>Apariencia del sistema</h3>
+              <p>Personaliza la experiencia de tu equipo e inquilinos.</p>
+            </div>
+          </div>
+          <div className="appearance-row">
+            <div className="logo-upload">
+              <span>{logoDataUrl ? <img src={logoDataUrl} alt="Logo de empresa" /> : "R"}</span>
+              <div>
+                <strong>Logo de empresa</strong>
+                <small>PNG o JPG · Máximo 2 MB</small>
+              </div>
+              <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                if (file.size > 2 * 1024 * 1024) { notify("El logo no puede superar 2 MB"); return; }
+                const reader = new FileReader();
+                reader.onload = () => setLogoDataUrl(String(reader.result));
+                reader.readAsDataURL(file);
+              }} />
+              <button type="button" onClick={() => logoInput.current?.click()}>Cambiar</button>
+            </div>
+            <div className="color-setting">
+              <label>Color principal</label>
+              <div>
+                <input
+                  type="color"
+                  value={accent}
+                  onChange={(e) => {
+                    setAccent(e.target.value);
+                    document.querySelector<HTMLElement>(".rental-app")?.style.setProperty("--green", e.target.value);
+                  }}
+                />
+                <code>{accent.toUpperCase()}</code>
+              </div>
+            </div>
+            <div className="color-setting">
+              <label htmlFor="theme">Tema predeterminado</label>
+              <select
+                className="form-select"
+                id="theme"
+                name="theme"
+                defaultValue={settings.appearance?.theme ?? "system"}
+              >
+                <option value="system">Seguir el dispositivo</option>
+                <option value="light">Claro</option>
+                <option value="dark">Oscuro</option>
+              </select>
+            </div>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-tax">
+          <div className="settings-heading">
+            <div>
+              <h3>Fiscalidad y documentos</h3>
+              <p>Impuestos y formatos predeterminados para operaciones.</p>
+            </div>
+          </div>
+          <div className="row g-3">
+            <div className="col-md-3">
+              <label className="form-label">Impuesto</label>
+              <select className="form-select" name="tax_name" defaultValue={settings.tax?.name ?? "IVA"}>
+                <option>IVA</option>
+                <option>GST</option>
+                <option>Sin impuesto</option>
+              </select>
+            </div>
+            <div className="col-md-3">
+              <label className="form-label">Porcentaje</label>
+              <div className="input-group">
+                <input className="form-control" name="tax_rate" defaultValue={settings.tax?.rate ?? 21} />
+                <span className="input-group-text">%</span>
+              </div>
+            </div>
+            <div className="col-md-3">
+              <label className="form-label">Formato de recibo</label>
+              <select className="form-select" name="receipt_format" defaultValue={settings.tax?.receipt_format ?? "Clásico profesional"}>
+                <option>Clásico profesional</option>
+                <option>Compacto</option>
+              </select>
+            </div>
+            <div className="col-md-3">
+              <label className="form-label">Formato de contrato</label>
+              <select className="form-select" name="contract_format" defaultValue={settings.documents?.contract_format ?? "professional"}>
+                <option value="professional">Profesional detallado</option>
+                <option value="compact">Compacto</option>
+              </select>
+            </div>
+            <div className="col-12">
+              <label className="form-label">Pie de página del contrato</label>
+              <input className="form-control" name="contract_footer" defaultValue={settings.documents?.footer_text ?? "Documento generado por Rentora"} maxLength={160} />
+            </div>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-payments">
+          <div className="settings-heading"><div><h3>Pagos y cobros</h3><p>Activa los métodos disponibles para tus inquilinos.</p></div></div>
+          <div className="settings-choice-grid">
+            <fieldset>
+              <legend>Métodos de pago</legend>
+              <label><input name="payment_bank_transfer" type="checkbox" defaultChecked={(settings.payments?.methods ?? ["bank_transfer", "card"]).includes("bank_transfer")} /> Transferencia bancaria</label>
+              <label><input name="payment_card" type="checkbox" defaultChecked={(settings.payments?.methods ?? ["bank_transfer", "card"]).includes("card")} /> Tarjeta</label>
+              <label><input name="payment_direct_debit" type="checkbox" defaultChecked={settings.payments?.methods?.includes("direct_debit") ?? false} /> Domiciliación</label>
+              <label><input name="payment_cash" type="checkbox" defaultChecked={settings.payments?.methods?.includes("cash") ?? false} /> Efectivo</label>
+            </fieldset>
+            <fieldset>
+              <legend>Automatización</legend>
+              <label><input name="automatic_payments" type="checkbox" defaultChecked={settings.payments?.automatic_payments ?? false} /> Permitir cobros automáticos</label>
+              <label><input name="due_reminders" type="checkbox" defaultChecked={settings.payments?.due_reminders ?? true} /> Recordatorios de vencimiento</label>
+            </fieldset>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-notifications">
+          <div className="settings-heading"><div><h3>Notificaciones</h3><p>Controla los canales de comunicación y sus límites.</p></div></div>
+          <div className="row g-3 align-items-end">
+            <div className="col-md-3 settings-check"><label><input name="notification_email" type="checkbox" defaultChecked={settings.notifications?.email_enabled ?? true} /> Email</label></div>
+            <div className="col-md-3 settings-check"><label><input name="notification_whatsapp" type="checkbox" defaultChecked={settings.notifications?.whatsapp_enabled ?? false} /> WhatsApp</label></div>
+            <div className="col-md-3"><label className="form-label">Límite mensual</label><input className="form-control" name="notification_limit" type="number" min="0" max="1000000" defaultValue={settings.notifications?.monthly_limit ?? 500} /></div>
+            <div className="col-md-3"><label className="form-label">Renta: avisar antes</label><div className="input-group"><input className="form-control" name="overdue_notice_days" type="number" min="0" max="90" defaultValue={settings.notifications?.overdue_notice_days ?? 3} /><span className="input-group-text">días</span></div></div>
+            <div className="col-md-6 settings-check"><label><input name="lease_expiry_enabled" type="checkbox" defaultChecked={settings.notifications?.lease_expiry_enabled ?? true} /> Avisar vencimiento de contrato al propietario y al inquilino</label></div>
+            <div className="col-md-3"><label className="form-label">Contrato: avisar antes</label><div className="input-group"><input className="form-control" name="lease_expiry_notice_days" type="number" min="0" max="365" defaultValue={settings.notifications?.lease_expiry_notice_days ?? 30} /><span className="input-group-text">días</span></div></div>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-templates">
+          <div className="settings-heading"><div><h3>Plantillas de comunicación</h3><p>Personaliza los mensajes de renta y vencimiento de contrato.</p></div></div>
+          <div className="row g-3">
+            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="rent_reminder_subject" maxLength={160} defaultValue={settings.templates?.rent_reminder_subject ?? "Recordatorio de renta"} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="rent_reminder_email" maxLength={4000} defaultValue={settings.templates?.rent_reminder_email ?? "Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}."} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="rent_reminder_whatsapp" maxLength={1600} defaultValue={settings.templates?.rent_reminder_whatsapp ?? "Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}."} /></div>
+            <div className="col-12"><hr /><strong className="settings-template-title">Vencimiento de contrato</strong></div>
+            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="lease_expiry_subject" maxLength={160} defaultValue={settings.templates?.lease_expiry_subject ?? "Contrato próximo a vencer"} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="lease_expiry_email" maxLength={4000} defaultValue={settings.templates?.lease_expiry_email ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}. Quedan {{dias_restantes}} días para gestionarlo."} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="lease_expiry_whatsapp" maxLength={1600} defaultValue={settings.templates?.lease_expiry_whatsapp ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}."} /></div>
+            <div className="col-12"><small className="settings-help">Variables disponibles: {"{{destinatario}}"}, {"{{inquilino}}"}, {"{{importe}}"}, {"{{propiedad}}"}, {"{{fecha_vencimiento}}"} y {"{{dias_restantes}}"}.</small></div>
+          </div>
+        </article>
+        <article className="settings-section" id="settings-security">
+          <div className="settings-heading"><div><h3>Seguridad y auditoría</h3><p>Las acciones relevantes de la organización quedan registradas.</p></div></div>
+          <div className="info-banner"><span className="banner-icon"><ShieldCheck size={18} /></span><div><strong>Auditoría activa</strong><p>Se registran cambios de propiedades, contratos, cobros, gastos y configuración.</p></div></div>
+          {isAdmin && <div className="info-banner mt-3"><span className="banner-icon"><UsersRound size={18} /></span><div><strong>Invitar usuarios</strong><p>Crea accesos de propietario o inquilino. El enlace de activación se copiará automáticamente.</p></div><button type="button" className="btn-save-property" onClick={() => void invite()}><Plus size={15} /> Nueva invitación</button></div>}
+          <div className="audit-log-head"><strong>Actividad reciente</strong><small>Solo administradores y propietarios pueden consultar este historial.</small></div>
+          {isAdmin && <div className="audit-log-list mb-3">{invitations === null ? <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando invitaciones…</div> : invitations.filter((invite) => !invite.accepted_at).length === 0 ? <div className="audit-log-empty">No hay invitaciones pendientes.</div> : invitations.filter((invite) => !invite.accepted_at).map((invite) => <div className="audit-log-row" key={invite.id}><div><strong>{invite.name} · {invite.role === "owner" ? "Propietario" : "Inquilino"}</strong><small>{invite.email} · vence {new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(invite.expires_at))}</small></div><button type="button" className="btn-cancel" onClick={() => void onRevokeInvitation(invite.id)}>Revocar</button></div>)}</div>}
+          <div className="audit-log-list">
+            {auditLogs === null ? (
+              <div className="audit-log-empty"><LoaderCircle className="spin" size={18} /> Cargando actividad…</div>
+            ) : auditLogs.length === 0 ? (
+              <div className="audit-log-empty"><ShieldCheck size={18} /> Todavía no hay acciones registradas.</div>
+            ) : auditLogs.slice(0, 8).map((log) => {
+              const actionLabels: Record<string, string> = {
+                "property.created": "Propiedad creada", "property.updated": "Propiedad actualizada", "property.deleted": "Propiedad archivada",
+                "tenant.created": "Inquilino creado", "tenant.updated": "Inquilino actualizado", "tenant.deleted": "Inquilino archivado",
+                "lease.created": "Contrato creado", "lease.updated": "Contrato actualizado", "lease.deleted": "Contrato eliminado", "lease.rents_generated": "Rentas generadas", "lease.pdf_downloaded": "Contrato descargado",
+                "lease.renewal_draft_created": "Borrador de renovación creado",
+                "lease.renewal_activated": "Renovación activada", "lease.renewal_replaced": "Contrato sustituido por renovación",
+                "billing.rents_generated": "Rentas generadas automáticamente", "billing.invoices_overdue": "Recibos marcados como atrasados",
+                "notification.reminders_queued": "Recordatorios de renta en cola", "notification.lease_expiry_queued": "Avisos de vencimiento de contrato en cola", "notification.read": "Notificación marcada como leída", "notification.read_all": "Notificaciones marcadas como leídas",
+                "report.financial_exported": "Reporte financiero exportado",
+                "payment.created": "Pago registrado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
+                "ticket.created": "Ticket creado", "ticket.updated": "Ticket actualizado", "ticket.message_created": "Mensaje de ticket enviado",
+                "document.created": "Documento subido", "document.downloaded": "Documento descargado", "document.deleted": "Documento eliminado", "settings.updated": "Configuración actualizada",
+              };
+              return (
+                <div className="audit-log-row" key={log.id}>
+                  <span><Clock3 size={15} /></span>
+                  <div><strong>{actionLabels[log.action] ?? log.action.replaceAll(".", " · ")}</strong><small>{log.actor?.name ?? "Sistema"} · {new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date(log.created_at))}</small></div>
+                  <div className="audit-log-meta"><code>{log.entity_type}</code>{log.changed_fields.length > 0 && <small>{log.changed_fields.length} campos</small>}</div>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+        <div className="settings-actions">
+          <span>{lastSavedAt ? `Último guardado: hoy, ${lastSavedAt}` : "Los cambios se aplicarán al guardar"}</span>
+          <button
+            className="btn-save"
+            type="submit"
+            disabled={saving}
+          >
+            {saving ? "Guardando…" : "Guardar cambios"}
+          </button>
+        </div>
+      </section>
+    </form>
+  );
+}
+
+/* eslint-enable jsx-a11y/label-has-associated-control */
+export default function RentalDashboard({
+  user,
+  properties: liveProperties,
+  tenants: liveTenants,
+  contracts: liveContracts,
+  documents: liveDocuments,
+  tickets: liveTickets,
+  expenses: liveExpenses,
+  auditLogs,
+  notifications,
+  summary,
+  globalSettings,
+  onCreateProperty,
+  onUpdateProperty,
+  onDeleteProperty,
+  onCreateTenant,
+  onUpdateTenant,
+  onDeleteTenant,
+  onCreateContract,
+  onUpdateContract,
+  onDeleteContract,
+  onCreateRenewalDraft,
+  onActivateRenewal,
+  onGenerateContractRents,
+  onDownloadContract,
+  onUploadDocument,
+  onDeleteDocument,
+  onDownloadDocument,
+  onCreatePayment,
+  onSaveSettings,
+  onCreateExpense,
+  onUpdateExpense,
+  onDeleteExpense,
+  onCreateTicket,
+  onUpdateTicket,
+  onUploadTicketEvidence,
+  onDownloadTicketEvidence,
+  onCreateTicketMessage,
+  onUpdateMyProfile,
+  onChangePassword,
+  onCreateInvitation,
+  invitations,
+  onLoadInvitations,
+  onRevokeInvitation,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onExportFinancialReport,
+  onLogout,
+}: RentalDashboardProps) {
+  const pageStorageKey = `rentora_active_page:${user.id}`;
+  const [page, setPage] = useState<PageKey>(() => {
+    const saved = typeof window === "undefined" ? null : sessionStorage.getItem(pageStorageKey);
+    return saved && Object.hasOwn(pageTitles, saved) ? saved as PageKey : "panel";
+  });
   const [dark, setDark] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [propertyEditor, setPropertyEditor] = useState<
+    ApiProperty | "new" | null
+  >(null);
+  const [tenantEditor, setTenantEditor] = useState<ApiTenant | "new" | null>(
+    null,
+  );
+  const [contractEditor, setContractEditor] = useState<
+    ApiContract | "new" | null
+  >(null);
+  const [paymentEditor, setPaymentEditor] = useState(false);
+  const [expenseEditor, setExpenseEditor] = useState<ApiExpense | "new" | null>(null);
+  const [ticketEditor, setTicketEditor] = useState(false);
+  const [ticketDetail, setTicketDetail] = useState<ApiTicket | null>(null);
+  const [tenantProfileOpen, setTenantProfileOpen] = useState(false);
+  const [passwordEditorOpen, setPasswordEditorOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
-  const meta = pageTitles[page];
-  const results = useMemo(() => query.length > 1 ? [...properties.map(x => ({ name: x.name, type: "Propiedad", target: "propiedades" as PageKey })), ...tenants.map(x => ({ name: x.name, type: "Inquilino", target: "inquilinos" as PageKey })), ...contracts.map(x => ({ name: x.code, type: "Contrato", target: "contratos" as PageKey }))].filter(x => x.name.toLowerCase().includes(query.toLowerCase())).slice(0, 5) : [], [query]);
-  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 3000); };
-  const go = (target: PageKey) => { setPage(target); setSidebarOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  return <div className={`rental-app ${dark ? "dark-theme" : ""}`}>
-    <aside className={`app-sidebar ${sidebarOpen ? "open" : ""}`}>
-      <div className="brand-mark"><span>R</span><div><strong>Rentora</strong><small>GESTIÓN PATRIMONIAL</small></div><button className="mobile-close" onClick={() => setSidebarOpen(false)}><X size={20} /></button></div>
-      <nav className="app-nav" aria-label="Navegación principal"><span className="nav-label">GESTIÓN</span>{navigation.map(({ key, label, icon: Icon, badge }) => <button className={page === key ? "active" : ""} key={key} onClick={() => go(key)}><Icon size={18} /><span>{label}</span>{badge && <b>{badge}</b>}</button>)}</nav>
-      <div className="sidebar-footer"><button className={page === "configuracion" ? "active" : ""} onClick={() => go("configuracion")}><Settings size={18} /><span>Configuración</span></button><div className="owner-profile"><span>ML</span><div><strong>María López</strong><small>Propietaria</small></div><ChevronRight size={15} /></div></div>
-    </aside>
-    {sidebarOpen && <button className="sidebar-backdrop" aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />}
+  useEffect(() => {
+    const preferredTheme = globalSettings.appearance?.theme;
+    if (!preferredTheme) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => setDark(preferredTheme === "dark" || (preferredTheme === "system" && media.matches));
+    const frame = window.requestAnimationFrame(applyTheme);
+    if (preferredTheme === "system") media.addEventListener("change", applyTheme);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      media.removeEventListener("change", applyTheme);
+    };
+  }, [globalSettings.appearance?.theme]);
+  useEffect(() => {
+    if (user.role === "tenant" && !["panel", "pagos", "documentos", "tickets"].includes(page)) {
+      setPage("panel");
+      return;
+    }
+    sessionStorage.setItem(pageStorageKey, page);
+  }, [page, pageStorageKey, user.role]);
+  const meta =
+    page === "panel"
+      ? {
+          ...pageTitles.panel,
+          eyebrow: user.role === "tenant" ? "Mi alquiler" : pageTitles.panel.eyebrow,
+          title: `Buenos días, ${user.name.split(" ")[0]}`,
+          description: user.role === "tenant" ? "Consulta tu contrato, pagos y solicitudes." : pageTitles.panel.description,
+        }
+      : pageTitles[page];
+  const results = useMemo(
+    () => {
+      if (query.length <= 1) return [];
+      const availableResults = user.role === "tenant"
+        ? [
+            ...(liveContracts ?? []).map((x) => ({
+              name: x.code,
+              type: "Contrato",
+              target: "documentos" as PageKey,
+            })),
+            ...(liveDocuments ?? []).map((x) => ({
+              name: x.name,
+              type: "Documento",
+              target: "documentos" as PageKey,
+            })),
+          ]
+        : [
+            ...(liveProperties ?? []).map((x) => ({
+              name: x.name,
+              type: "Propiedad",
+              target: "propiedades" as PageKey,
+            })),
+            ...(liveTenants ?? []).map((x) => ({
+              name: x.name,
+              type: "Inquilino",
+              target: "inquilinos" as PageKey,
+            })),
+            ...(liveContracts ?? []).map((x) => ({
+              name: x.code,
+              type: "Contrato",
+              target: "contratos" as PageKey,
+            })),
+            ...(liveDocuments ?? []).map((x) => ({
+              name: x.name,
+              type: "Documento",
+              target: "documentos" as PageKey,
+            })),
+          ];
+      return availableResults
+        .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
+        .slice(0, 5);
+    },
+    [query, user.role, liveProperties, liveTenants, liveContracts, liveDocuments],
+  );
+  const notify = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 3000);
+  };
+  const go = (target: PageKey) => {
+    setPage(target);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const saveProperty = async (payload: PropertyPayload) => {
+    if (propertyEditor === "new") {
+      await onCreateProperty(payload);
+      notify("Propiedad creada correctamente");
+    } else if (propertyEditor) {
+      await onUpdateProperty(propertyEditor.id, payload);
+      notify("Propiedad actualizada correctamente");
+    }
+    setPropertyEditor(null);
+  };
+  const removeProperty = async (property: ApiProperty) => {
+    await onDeleteProperty(property.id);
+    notify("Propiedad eliminada correctamente");
+  };
+  const saveTenant = async (payload: TenantPayload) => {
+    if (tenantEditor === "new") {
+      await onCreateTenant(payload);
+      notify("Inquilino creado correctamente");
+    } else if (tenantEditor) {
+      await onUpdateTenant(tenantEditor.id, payload);
+      notify("Inquilino actualizado correctamente");
+    }
+    setTenantEditor(null);
+  };
+  const removeTenant = async (tenant: ApiTenant) => {
+    await onDeleteTenant(tenant.id);
+    notify("Inquilino archivado correctamente");
+  };
+  const saveContract = async (payload: ContractPayload) => {
+    if (contractEditor === "new") {
+      await onCreateContract(payload);
+      notify("Contrato creado correctamente");
+    } else if (contractEditor) {
+      await onUpdateContract(contractEditor.id, payload);
+      notify("Contrato actualizado correctamente");
+    }
+    setContractEditor(null);
+  };
+  const removeContract = async (contract: ApiContract) => {
+    await onDeleteContract(contract.id);
+    notify("Borrador eliminado correctamente");
+  };
+  const createRenewalDraft = async (contract: ApiContract) => {
+    await onCreateRenewalDraft(contract.id);
+  };
+  const activateRenewalDraft = async (contract: ApiContract) => {
+    await onActivateRenewal(contract.id);
+  };
+  const generateContractRents = async (contract: ApiContract) => {
+    notify(await onGenerateContractRents(contract.id));
+  };
+  const savePayment = async (payload: PaymentPayload) => {
+    await onCreatePayment(payload);
+    setPaymentEditor(false);
+    notify("Pago registrado y saldo actualizado correctamente");
+  };
+  const saveExpense = async (payload: ExpensePayload) => {
+    if (expenseEditor === "new") {
+      await onCreateExpense(payload);
+      notify("Gasto registrado correctamente");
+    } else if (expenseEditor) {
+      await onUpdateExpense(expenseEditor.id, payload);
+      notify("Gasto actualizado correctamente");
+    }
+    setExpenseEditor(null);
+  };
+  const removeExpense = async (expense: ApiExpense) => {
+    await onDeleteExpense(expense.id);
+    notify("Gasto eliminado correctamente");
+  };
+  const exportFinancialReport = async () => {
+    await onExportFinancialReport();
+    notify("Reporte financiero exportado en CSV");
+  };
+  const saveTicket = async (payload: TicketPayload) => {
+    await onCreateTicket(payload);
+    setTicketEditor(false);
+    notify("Ticket creado correctamente");
+  };
+  const updateTicketDetail = async (
+    payload: TicketUpdatePayload,
+  ) => {
+    if (!ticketDetail) return;
+    await onUpdateTicket(ticketDetail.id, payload);
+    setTicketDetail(null);
+    notify("Ticket actualizado correctamente");
+  };
+  const uploadTicketEvidence = async (file: File) => {
+    if (!ticketDetail) return;
+    await onUploadTicketEvidence(ticketDetail.id, file);
+    notify("Evidencia adjuntada correctamente");
+  };
+  const downloadTicketEvidence = async (document: NonNullable<ApiTicket["documents"]>[number]) => {
+    await onDownloadTicketEvidence(document.id, document.name);
+  };
+  const sendTicketMessage = async (body: string, internal: boolean) => {
+    if (!ticketDetail) return;
+    await onCreateTicketMessage(ticketDetail.id, body, internal);
+    setTicketDetail(null);
+    notify("Mensaje enviado correctamente");
+  };
+  const saveMyProfile = async (payload: TenantSelfProfilePayload) => {
+    await onUpdateMyProfile(payload);
+    notify("Perfil actualizado correctamente");
+  };
+  const corporateColor = globalSettings.appearance?.accent ?? "#3874ff";
+  const corporateLogo = globalSettings.appearance?.logo_data_url ?? null;
+  const queuedNotifications = (notifications ?? []).filter((notification) => notification.status === "queued");
+  const unreadNotifications = (notifications ?? []).filter((notification) => notification.read_at === null || notification.read_at === undefined);
+  const markNotificationRead = async (notification: ApiNotification) => {
+    if (notification.read_at) return;
+    await onMarkNotificationRead(notification.id);
+  };
+  const markAllNotificationsRead = async () => {
+    if (unreadNotifications.length === 0) return;
+    await onMarkAllNotificationsRead();
+    notify("Notificaciones marcadas como leídas");
+  };
+  const visibleNavigation = user.role === "tenant"
+    ? navigation.filter((item) => ["panel", "pagos", "documentos", "tickets"].includes(item.key))
+    : navigation;
+  const menuBadges: Partial<Record<PageKey, number | null>> = {
+    propiedades: liveProperties?.length ?? null,
+    inquilinos: liveTenants?.length ?? null,
+    pagos: liveContracts === null ? null : liveContracts.flatMap((contract) => contract.invoices).filter((invoice) => invoice.balance_minor > 0).length,
+    tickets: liveTickets === null ? null : liveTickets.filter((ticket) => !["resolved", "closed"].includes(ticket.status)).length,
+  };
+  return (
+    <div className={`rental-app ${dark ? "dark-theme" : ""}`} style={{ "--green": corporateColor, "--green-soft": `${corporateColor}1a` } as React.CSSProperties}>
+      <aside className={`app-sidebar ${sidebarOpen ? "open" : ""}`}>
+        <div className="brand-mark">
+          <span>{corporateLogo ? <img src={corporateLogo} alt="Logo de empresa" /> : "R"}</span>
+          <div>
+            <strong>Rentora</strong>
+            <small>GESTIÓN PATRIMONIAL</small>
+          </div>
+          <button
+            className="mobile-close"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <nav className="app-nav" aria-label="Navegación principal">
+          <span className="nav-label">GESTIÓN</span>
+          {visibleNavigation.map(({ key, label, icon: Icon }) => (
+            <button
+              className={page === key ? "active" : ""}
+              key={key}
+              onClick={() => go(key)}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+              {menuBadges[key] !== null && menuBadges[key] !== undefined && <b>{menuBadges[key]}</b>}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          {user.role !== "tenant" && (
+            <button className={page === "configuracion" ? "active" : ""} onClick={() => go("configuracion")}>
+              <Settings size={18} /><span>Configuración</span>
+            </button>
+          )}
+          <button
+            className="owner-profile"
+            onClick={() => setPasswordEditorOpen(true)}
+            title="Gestionar cuenta"
+          >
+            <span>
+              {user.name
+                .split(" ")
+                .map((part) => part[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()}
+            </span>
+            <div>
+              <strong>{user.name}</strong>
+              <small>
+                {user.role === "admin"
+                  ? "Administrador"
+                  : user.role === "owner"
+                    ? "Propietario"
+                    : "Inquilino"}
+              </small>
+            </div>
+            <ChevronRight size={15} />
+          </button>
+          <button className="sidebar-signout" onClick={onLogout}>Cerrar sesión</button>
+        </div>
+      </aside>
+      {sidebarOpen && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Cerrar menú"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-    <main className="app-main">
-      <header className="app-header"><button className="mobile-menu" onClick={() => setSidebarOpen(true)}><Menu size={21} /></button><div className="page-heading"><span>{meta.eyebrow}</span><h1>{meta.title}</h1><p>{meta.description}</p></div><div className="header-tools"><div className="global-search"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar en Rentora..." />{results.length > 0 && <div className="search-results">{results.map((r, i) => <button key={`${r.name}-${i}`} onClick={() => { go(r.target); setQuery(""); }}><Search size={14} /><span><strong>{r.name}</strong><small>{r.type}</small></span></button>)}</div>}</div><button className="header-icon" onClick={() => setDark(!dark)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button><button className="header-icon notification" aria-label="Notificaciones"><Bell size={18} /><i /></button><button className="primary-action" onClick={() => page === "reportes" ? notify("Reporte financiero exportado") : page === "configuracion" ? notify("Configuración guardada correctamente") : setModalOpen(true)}>{page === "reportes" ? <Download size={16} /> : page === "configuracion" ? <Check size={16} /> : <Plus size={16} />}{meta.action}</button></div></header>
-      <div className="mobile-pagebar"><div><span>{meta.eyebrow}</span><h1>{meta.title}</h1></div><button onClick={() => setModalOpen(true)}><Plus size={18} /></button></div>
-      <div className="page-content">
-        {page === "panel" && <DashboardView go={go} />}
-        {page === "propiedades" && <PropertiesView />}
-        {page === "inquilinos" && <TenantsView />}
-        {page === "contratos" && <ContractsView />}
-        {page === "pagos" && <PaymentsView />}
-        {page === "tickets" && <TicketsView />}
-        {page === "reportes" && <ReportsView />}
-        {page === "configuracion" && <SettingsView notify={notify} />}
-      </div>
-    </main>
+      <main className="app-main">
+        <header className="app-header">
+          <button className="mobile-menu" onClick={() => setSidebarOpen(true)}>
+            <Menu size={21} />
+          </button>
+          <div className="page-heading">
+            <span>{meta.eyebrow}</span>
+            <h1>{meta.title}</h1>
+            <p>{meta.description}</p>
+          </div>
+          <div className="header-tools">
+            <div className="global-search">
+              <Search size={16} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar en Rentora..."
+              />
+              {results.length > 0 && (
+                <div className="search-results">
+                  {results.map((r, i) => (
+                    <button
+                      key={`${r.name}-${i}`}
+                      onClick={() => {
+                        go(r.target);
+                        setQuery("");
+                      }}
+                    >
+                      <Search size={14} />
+                      <span>
+                        <strong>{r.name}</strong>
+                        <small>{r.type}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              className="header-icon"
+              onClick={() => setDark(!dark)}
+              aria-label="Cambiar tema"
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <div className="notification-wrap">
+              <button
+                className="header-icon notification"
+                aria-label="Ver notificaciones"
+                aria-expanded={notificationsOpen}
+                onClick={() => setNotificationsOpen((open) => !open)}
+              >
+                <Bell size={18} />
+                {unreadNotifications.length > 0 && <i />}
+              </button>
+              {notificationsOpen && (
+                <div className="notification-popover" role="dialog" aria-label="Notificaciones">
+                  <div className="notification-popover-head">
+                    <span><strong>Notificaciones</strong><small>{unreadNotifications.length} sin leer · {queuedNotifications.length} en cola</small></span>
+                    {unreadNotifications.length > 0 && <button type="button" onClick={() => void markAllNotificationsRead()}>Marcar leídas</button>}
+                  </div>
+                  {notifications === null ? (
+                    <p className="notification-empty"><LoaderCircle className="spin" size={16} /> Cargando…</p>
+                  ) : notifications.length === 0 ? (
+                    <p className="notification-empty">No hay notificaciones recientes.</p>
+                  ) : notifications.slice(0, 5).map((notification) => (
+                    <button key={notification.id} type="button" className={`notification-item ${notification.read_at ? "" : "unread"}`} onClick={() => void markNotificationRead(notification)}>
+                      <span className={`notification-channel ${notification.channel}`}>{notification.channel === "whatsapp" ? "WA" : "@"}</span>
+                      <div><strong>{notification.payload?.subject ?? "Recordatorio de renta"}</strong><small>{user.role === "tenant" ? "" : `${notification.user.name} · `}{notification.status === "queued" ? "En cola" : notification.status === "sent" ? "Enviado" : "Requiere atención"}</small><p>{notification.payload?.body ?? "Comunicación programada"}</p></div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {page !== "documentos" && !(user.role === "tenant" && page !== "tickets") && <button
+              className="primary-action"
+              onClick={() => {
+                if (page === "propiedades") setPropertyEditor("new");
+                else if (page === "inquilinos") setTenantEditor("new");
+                else if (page === "contratos") setContractEditor("new");
+                else if (page === "pagos") setPaymentEditor(true);
+                else if (page === "tickets") setTicketEditor(true);
+                else if (page === "reportes") void exportFinancialReport();
+                else if (page === "configuracion")
+                  notify("Configuración guardada correctamente");
+                else setModalOpen(true);
+              }}
+            >
+              {page === "reportes" ? (
+                <Download size={16} />
+              ) : page === "configuracion" ? (
+                <Check size={16} />
+              ) : (
+                <Plus size={16} />
+              )}
+              {meta.action}
+            </button>}
+          </div>
+        </header>
+        <div className="mobile-pagebar">
+          <div>
+            <span>{meta.eyebrow}</span>
+            <h1>{meta.title}</h1>
+          </div>
+          {page !== "documentos" && !(user.role === "tenant" && page !== "tickets") && <button
+            onClick={() =>
+              page === "propiedades"
+                ? setPropertyEditor("new")
+                : page === "inquilinos"
+                  ? setTenantEditor("new")
+                  : page === "contratos"
+                    ? setContractEditor("new")
+                    : page === "pagos"
+                      ? setPaymentEditor(true)
+                      : page === "tickets"
+                        ? setTicketEditor(true)
+                      : setModalOpen(true)
+            }
+          >
+            <Plus size={18} />
+          </button>}
+        </div>
+        <div className="page-content">
+          {page === "panel" && (user.role === "tenant"
+            ? <TenantPortalView user={user} contracts={liveContracts} documents={liveDocuments} tickets={liveTickets} currency={user.organization.currency} go={go} onDownloadContract={onDownloadContract} onEditProfile={() => setTenantProfileOpen(true)} />
+            : <DashboardView go={go} summary={summary} />)}
+          {page === "propiedades" && (
+            <PropertiesView
+              data={liveProperties}
+              onEdit={setPropertyEditor}
+              onDelete={removeProperty}
+            />
+          )}
+          {page === "inquilinos" && (
+            <TenantsView
+              data={liveTenants}
+              currency={user.organization.currency}
+              onEdit={setTenantEditor}
+              onDelete={removeTenant}
+            />
+          )}
+          {page === "contratos" && (
+            <ContractsView
+              data={liveContracts}
+              currency={user.organization.currency}
+              onEdit={setContractEditor}
+              onDelete={removeContract}
+              onRenew={createRenewalDraft}
+              onActivateRenewal={activateRenewalDraft}
+              onGenerate={generateContractRents}
+              onDownloadPdf={onDownloadContract}
+            />
+          )}
+          {page === "documentos" && (
+            <DocumentsView
+              user={user}
+              data={liveDocuments}
+              contracts={liveContracts}
+              onUpload={onUploadDocument}
+              onDownload={onDownloadDocument}
+              onDelete={onDeleteDocument}
+            />
+          )}
+          {page === "pagos" && (
+            <>
+              {user.role !== "tenant" && <div className="finance-page-actions">
+                <button className="btn-outline-finance" onClick={() => setExpenseEditor("new")}><TrendingDown size={16} /> Registrar gasto</button>
+              </div>}
+              <PaymentsView contracts={liveContracts} currency={user.organization.currency} />
+              {user.role !== "tenant" && <ExpensesView data={liveExpenses} currency={user.organization.currency} onEdit={setExpenseEditor} onDelete={removeExpense} />}
+            </>
+          )}
+          {page === "tickets" && (
+            <TicketsView data={liveTickets} onOpen={setTicketDetail} />
+          )}
+          {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} onExport={exportFinancialReport} />}
+          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} />}
+        </div>
+      </main>
 
-    {modalOpen && <div className="modal-shell" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-backdrop" onClick={() => setModalOpen(false)} aria-label="Cerrar" /><div className="quick-modal"><div className="modal-top"><div><span>ACCIÓN RÁPIDA</span><h2 id="modal-title">¿Qué quieres registrar?</h2></div><button onClick={() => setModalOpen(false)}><X size={19} /></button></div><div className="quick-grid"><button onClick={() => { go("propiedades"); setModalOpen(false); }}><span><Building2 size={20} /></span><strong>Propiedad</strong><small>Nueva unidad inmobiliaria</small></button><button onClick={() => { go("inquilinos"); setModalOpen(false); }}><span><UserRound size={20} /></span><strong>Inquilino</strong><small>Perfil y documentación</small></button><button onClick={() => { go("contratos"); setModalOpen(false); }}><span><FileSignature size={20} /></span><strong>Contrato</strong><small>Condiciones y rentas</small></button><button onClick={() => { go("pagos"); setModalOpen(false); }}><span><CircleDollarSign size={20} /></span><strong>Pago</strong><small>Ingreso o gasto manual</small></button><button onClick={() => { go("tickets"); setModalOpen(false); }}><span><TicketCheck size={20} /></span><strong>Ticket</strong><small>Incidencia o sugerencia</small></button><button onClick={() => { notify("Recibo PDF generado"); setModalOpen(false); }}><span><ReceiptText size={20} /></span><strong>Recibo</strong><small>Generar PDF al instante</small></button></div></div></div>}
-    {toast && <div className="app-toast"><span><Check size={15} /></span>{toast}</div>}
-  </div>;
+      {modalOpen && (
+        <div
+          className="modal-shell"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-title"
+        >
+          <button
+            className="app-modal-backdrop"
+            onClick={() => setModalOpen(false)}
+            aria-label="Cerrar"
+          />
+          <div className="quick-modal">
+            <div className="modal-top">
+              <div>
+                <span>ACCIÓN RÁPIDA</span>
+                <h2 id="modal-title">¿Qué quieres registrar?</h2>
+              </div>
+              <button onClick={() => setModalOpen(false)}>
+                <X size={19} />
+              </button>
+            </div>
+            <div className="quick-grid">
+              <button
+                onClick={() => {
+                  go("propiedades");
+                  setModalOpen(false);
+                  setPropertyEditor("new");
+                }}
+              >
+                <span>
+                  <Building2 size={20} />
+                </span>
+                <strong>Propiedad</strong>
+                <small>Nueva unidad inmobiliaria</small>
+              </button>
+              <button
+                onClick={() => {
+                  go("inquilinos");
+                  setModalOpen(false);
+                  setTenantEditor("new");
+                }}
+              >
+                <span>
+                  <UserRound size={20} />
+                </span>
+                <strong>Inquilino</strong>
+                <small>Perfil y documentación</small>
+              </button>
+              <button
+                onClick={() => {
+                  go("contratos");
+                  setModalOpen(false);
+                  setContractEditor("new");
+                }}
+              >
+                <span>
+                  <FileSignature size={20} />
+                </span>
+                <strong>Contrato</strong>
+                <small>Condiciones y rentas</small>
+              </button>
+              <button
+                onClick={() => {
+                  go("pagos");
+                  setModalOpen(false);
+                  setPaymentEditor(true);
+                }}
+              >
+                <span>
+                  <CircleDollarSign size={20} />
+                </span>
+                <strong>Pago</strong>
+                <small>Ingreso o gasto manual</small>
+              </button>
+              <button
+                onClick={() => {
+                  go("tickets");
+                  setModalOpen(false);
+                  setTicketEditor(true);
+                }}
+              >
+                <span>
+                  <TicketCheck size={20} />
+                </span>
+                <strong>Ticket</strong>
+                <small>Incidencia o sugerencia</small>
+              </button>
+              <button
+                onClick={() => {
+                  notify("Recibo PDF generado");
+                  setModalOpen(false);
+                }}
+              >
+                <span>
+                  <ReceiptText size={20} />
+                </span>
+                <strong>Recibo</strong>
+                <small>Generar PDF al instante</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {propertyEditor && (
+        <PropertyFormModal
+          property={propertyEditor === "new" ? null : propertyEditor}
+          organization={user.organization}
+          onClose={() => setPropertyEditor(null)}
+          onSubmit={saveProperty}
+        />
+      )}
+      {tenantEditor && (
+        <TenantFormModal
+          tenant={tenantEditor === "new" ? null : tenantEditor}
+          onClose={() => setTenantEditor(null)}
+          onSubmit={saveTenant}
+        />
+      )}
+      {contractEditor && (
+        <ContractFormModal
+          contract={contractEditor === "new" ? null : contractEditor}
+          properties={liveProperties ?? []}
+          tenants={liveTenants ?? []}
+          organization={user.organization}
+          onClose={() => setContractEditor(null)}
+          onSubmit={saveContract}
+        />
+      )}
+      {paymentEditor && (
+        <PaymentFormModal
+          contracts={liveContracts ?? []}
+          onClose={() => setPaymentEditor(false)}
+          onSubmit={savePayment}
+        />
+      )}
+      {expenseEditor && (
+        <ExpenseFormModal
+          properties={liveProperties ?? []}
+          currency={user.organization.currency}
+          expense={expenseEditor === "new" ? null : expenseEditor}
+          onClose={() => setExpenseEditor(null)}
+          onSubmit={saveExpense}
+        />
+      )}
+      {ticketEditor && (
+        <TicketFormModal
+          properties={liveProperties ?? []}
+          tenants={liveTenants ?? []}
+          isTenant={user.role === "tenant"}
+          onClose={() => setTicketEditor(false)}
+          onSubmit={saveTicket}
+        />
+      )}
+      {ticketDetail && (
+        <TicketDetailModal
+          ticket={ticketDetail}
+          isManager={user.role === "admin" || user.role === "owner"}
+          currency={user.organization.currency}
+          onClose={() => setTicketDetail(null)}
+          onUpdate={updateTicketDetail}
+          onMessage={sendTicketMessage}
+          onUploadEvidence={uploadTicketEvidence}
+          onDownloadEvidence={downloadTicketEvidence}
+        />
+      )}
+      {tenantProfileOpen && user.role === "tenant" && (
+        <TenantSelfProfileModal
+          user={user}
+          onClose={() => setTenantProfileOpen(false)}
+          onSubmit={saveMyProfile}
+        />
+      )}
+      {passwordEditorOpen && <ChangePasswordModal onClose={() => setPasswordEditorOpen(false)} onSubmit={async (payload) => { await onChangePassword(payload); notify("Contraseña actualizada correctamente"); }} />}
+      {toast && (
+        <div className="app-toast">
+          <span>
+            <Check size={15} />
+          </span>
+          {toast}
+        </div>
+      )}
+    </div>
+  );
 }

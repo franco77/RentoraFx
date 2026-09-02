@@ -1,0 +1,25 @@
+<?php
+
+use App\Services\NotificationDispatcher;
+use App\Services\RentalBillingProcessor;
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+Artisan::command('rentora:process-rents {--date= : Fecha de proceso (YYYY-MM-DD)}', function (RentalBillingProcessor $processor) {
+    $result = $processor->process($this->option('date'));
+    $this->line("Avisos de contratos próximos a vencer: {$result['lease_expiries']}");
+    $this->info("Contratos procesados: {$result['leases']} · Recibos generados: {$result['generated']} · Recibos atrasados: {$result['overdue']} · Recordatorios en cola: {$result['reminders']}");
+})->purpose('Genera rentas pendientes y actualiza recibos vencidos');
+
+Artisan::command('rentora:dispatch-notifications', function (NotificationDispatcher $dispatcher) {
+    $result = $dispatcher->dispatchDue();
+    $this->info("Email enviados: {$result['sent']} · Fallidos: {$result['failed']} · WhatsApp en espera: {$result['deferred']}");
+})->purpose('Envía los recordatorios de email pendientes');
+
+Schedule::command('rentora:process-rents')->dailyAt('01:10')->withoutOverlapping();
+Schedule::command('rentora:dispatch-notifications')->everyFiveMinutes()->withoutOverlapping();

@@ -1,0 +1,914 @@
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1";
+
+export type Organization = {
+  id: string;
+  name: string;
+  currency: string;
+  country: string;
+  timezone?: string;
+  phone?: string | null;
+  address?: string | null;
+};
+
+export type SettingsPayload = {
+  organization: {
+    name: string;
+    country: string;
+    currency: string;
+    timezone: string;
+    phone?: string;
+    address?: string;
+  };
+  settings?: {
+    tax?: { name: string; rate: number; receipt_format: string };
+    appearance?: {
+      accent: string;
+      logo_data_url?: string | null;
+      theme?: "light" | "dark" | "system";
+    };
+    documents?: { contract_format: "professional" | "compact"; footer_text?: string };
+    payments?: {
+      methods: Array<"bank_transfer" | "card" | "direct_debit" | "cash">;
+      automatic_payments: boolean;
+      due_reminders: boolean;
+    };
+    notifications?: {
+      email_enabled: boolean;
+      whatsapp_enabled: boolean;
+      monthly_limit: number;
+      overdue_notice_days: number;
+      lease_expiry_enabled: boolean;
+      lease_expiry_notice_days: number;
+    };
+    templates?: {
+      rent_reminder_subject: string;
+      rent_reminder_email: string;
+      rent_reminder_whatsapp: string;
+      lease_expiry_subject: string;
+      lease_expiry_email: string;
+      lease_expiry_whatsapp: string;
+    };
+  };
+};
+
+export type GlobalSettings = NonNullable<SettingsPayload["settings"]>;
+export type SettingsResponse = {
+  organization: Organization;
+  settings: GlobalSettings;
+};
+
+export type ApiAuditLog = {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  actor?: {
+    id: string;
+    name: string;
+    email: string;
+    role: "admin" | "owner" | "tenant";
+  } | null;
+  ip_address?: string | null;
+  changed_fields: string[];
+  created_at: string;
+};
+
+export type ApiNotification = {
+  id: string;
+  channel: "email" | "whatsapp";
+  status: "queued" | "sent" | "failed";
+  payload: {
+    event?: string;
+    subject?: string;
+    body?: string;
+    due_at?: string;
+    property_code?: string;
+    amount_minor?: number;
+    currency?: string;
+  } | null;
+  scheduled_at?: string | null;
+  sent_at?: string | null;
+  failed_at?: string | null;
+  read_at?: string | null;
+  created_at: string;
+  user: { id: string; name: string; email: string; role: AuthUser["role"] };
+};
+
+export type FinancialReportFilters = {
+  from?: string;
+  to?: string;
+  property_id?: string;
+};
+
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "owner" | "tenant";
+  phone?: string | null;
+  tenant_profile?: {
+    preferred_channel?: "email" | "whatsapp" | "phone" | null;
+    emergency_contact?: { name?: string; phone?: string } | null;
+  } | null;
+  organization: Organization;
+};
+
+export type TenantSelfProfilePayload = {
+  name: string;
+  phone?: string;
+  preferred_channel: "email" | "whatsapp" | "phone";
+  emergency_contact?: { name?: string; phone?: string } | null;
+};
+
+export type AuthSession = {
+  access_token: string;
+  refresh_token: string;
+  token_type: "Bearer";
+  expires_in: number;
+  user: AuthUser;
+};
+
+export type ApiProperty = {
+  id: string;
+  code: string;
+  name: string;
+  type: "house" | "apartment" | "commercial";
+  status: "available" | "rented" | "maintenance";
+  address_line: string;
+  city: string;
+  region?: string | null;
+  postal_code?: string | null;
+  country: string;
+  bedrooms?: number | null;
+  bathrooms?: string | null;
+  area_m2?: string | null;
+  market_value_minor?: number | null;
+  acquisition_cost_minor?: number | null;
+  features?: string[] | null;
+  owner?: { id: string; name: string; email: string };
+};
+
+export type PropertyPayload = {
+  code: string;
+  name: string;
+  type: ApiProperty["type"];
+  status: ApiProperty["status"];
+  address_line: string;
+  city: string;
+  region?: string | null;
+  postal_code?: string | null;
+  country: string;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  area_m2?: number | null;
+  acquisition_cost_minor?: number | null;
+  market_value_minor?: number | null;
+  features?: string[];
+};
+
+export type ApiTenant = {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  status: "active" | "inactive";
+  created_at: string;
+  profile: {
+    document_type?: string | null;
+    document_number_masked?: string | null;
+    preferred_channel: "email" | "whatsapp" | "phone";
+    emergency_contact?: { name?: string; phone?: string } | null;
+    notes?: string | null;
+  };
+  active_lease?: {
+    id: string;
+    code: string;
+    start_date: string;
+    end_date: string;
+    property?: { id: string; name: string; code: string } | null;
+  } | null;
+  balance_minor: number;
+};
+
+export type TenantPayload = {
+  name: string;
+  email: string;
+  phone?: string | null;
+  status: ApiTenant["status"];
+  password?: string;
+  document_type?: string | null;
+  document_number?: string | null;
+  preferred_channel: ApiTenant["profile"]["preferred_channel"];
+  emergency_contact?: { name?: string; phone?: string } | null;
+  notes?: string | null;
+};
+
+export type ApiInvoice = {
+  id: string;
+  code: string;
+  period: string;
+  due_at: string;
+  total_minor: number;
+  balance_minor: number;
+  currency: string;
+  status: "pending" | "overdue" | "paid" | "cancelled";
+  payments?: {
+    id: string;
+    amount_minor: number;
+    paid_at: string;
+    method: "cash" | "bank_transfer" | "card" | "direct_debit" | "other";
+    status: "succeeded" | "pending" | "failed" | "refunded";
+  }[];
+};
+
+export type PaymentPayload = {
+  invoice_id: string;
+  amount_minor: number;
+  method: "cash" | "bank_transfer" | "card" | "direct_debit" | "other";
+  paid_at?: string;
+  provider_reference?: string;
+  notes?: string;
+  idempotency_key?: string;
+};
+
+export type ApiExpense = {
+  id: string;
+  category: string;
+  description: string;
+  amount_minor: number;
+  tax_minor: number;
+  currency: string;
+  incurred_at: string;
+  vendor?: string | null;
+  document_key?: string | null;
+  deductible: boolean;
+  ticket_id?: string | null;
+  property: { id: string; name: string; code: string };
+  created_at: string;
+  updated_at: string;
+};
+
+export type ExpensePayload = {
+  property_id: string;
+  category: string;
+  description: string;
+  amount_minor: number;
+  tax_minor?: number;
+  currency?: string;
+  incurred_at: string;
+  vendor?: string;
+  document_key?: string;
+  deductible: boolean;
+};
+
+export type ApiTicketMessage = {
+  id: string;
+  body: string;
+  internal: boolean;
+  created_at: string;
+  author: { id: string; name: string; role: AuthUser["role"] };
+};
+
+export type ApiTicket = {
+  id: string;
+  code: string;
+  type: "maintenance" | "complaint" | "suggestion" | "general";
+  subject: string;
+  description: string;
+  priority: "low" | "medium" | "high" | "urgent";
+  status: "open" | "in_progress" | "resolved" | "closed";
+  property: { id: string; name: string; code: string };
+  tenant: { id: string; name: string; email: string };
+  assigned_to?: { id: string; name: string; email: string } | null;
+  provider_name?: string | null;
+  provider_phone?: string | null;
+  provider_email?: string | null;
+  budget_minor?: number | null;
+  actual_cost_minor?: number | null;
+  resolution_notes?: string | null;
+  expense?: {
+    id: string;
+    amount_minor: number;
+    tax_minor: number;
+    currency: string;
+    incurred_at: string;
+    vendor?: string | null;
+  } | null;
+  documents?: {
+    id: string;
+    name: string;
+    mime_type: string;
+    size_bytes: number;
+    scan_status: string;
+    created_at: string;
+  }[];
+  first_response_at?: string | null;
+  resolved_at?: string | null;
+  closed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  messages: ApiTicketMessage[];
+};
+
+export type TicketPayload = {
+  property_id: string;
+  tenant_id?: string;
+  type: ApiTicket["type"];
+  subject: string;
+  description: string;
+  priority?: ApiTicket["priority"];
+};
+
+export type TicketUpdatePayload = Pick<TicketPayload, "priority"> & {
+  status: ApiTicket["status"];
+  type?: ApiTicket["type"];
+  provider_name?: string;
+  provider_phone?: string;
+  provider_email?: string;
+  budget_minor?: number;
+  actual_cost_minor?: number;
+  resolution_notes?: string;
+  create_expense?: boolean;
+  expense_tax_minor?: number;
+};
+
+export type ApiContract = {
+  id: string;
+  code: string;
+  property: { id: string; name: string; code: string; status?: string };
+  tenant: { id: string; name: string; email: string; phone?: string | null };
+  start_date: string;
+  end_date: string;
+  monthly_rent_minor: number;
+  deposit_minor: number;
+  billing_day: number;
+  late_fee_type: "none" | "fixed" | "percentage";
+  late_fee_value: string | number;
+  tax_rate: string | number;
+  currency: string;
+  terms?: { notice_days?: number; conditions?: string } | null;
+  previous_lease_id?: string | null;
+  status: "draft" | "active" | "terminated" | "expired";
+  invoice_count: number;
+  balance_minor: number;
+  next_invoice?: ApiInvoice | null;
+  invoices: ApiInvoice[];
+};
+
+export type ApiDocument = {
+  id: string;
+  type: "contract" | "identity" | "property" | "receipt" | "maintenance" | "other";
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  scan_status: string;
+  property?: { id: string; name: string; code: string } | null;
+  lease?: { id: string; code: string; property_id: string; tenant_id: string } | null;
+  tenant?: { id: string; name: string; email: string } | null;
+  ticket?: { id: string; code: string; property_id: string; tenant_id: string } | null;
+  uploaded_by?: { id: string; name: string } | null;
+  created_at: string;
+};
+
+export type DocumentPayload = {
+  file: File;
+  type: ApiDocument["type"];
+  lease_id?: string;
+  property_id?: string;
+  tenant_id?: string;
+  ticket_id?: string;
+};
+
+export type ContractPayload = {
+  code: string;
+  property_id: string;
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  monthly_rent_minor: number;
+  deposit_minor?: number;
+  billing_day: number;
+  late_fee_type: "none" | "fixed" | "percentage";
+  late_fee_value?: number;
+  tax_rate?: number;
+  currency?: string;
+  terms?: { notice_days?: number; conditions?: string };
+  status: "draft" | "active" | "terminated";
+};
+
+export type DashboardSummary = {
+  properties: {
+    total: number;
+    available: number;
+    rented: number;
+    maintenance: number;
+  };
+  finance: {
+    income_minor: number;
+    expenses_minor: number;
+    receivable_minor: number;
+    currency: string;
+  };
+  open_tickets: number;
+};
+
+type ApiErrorBody = { message?: string; errors?: Record<string, string[]> };
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public body: ApiErrorBody,
+  ) {
+    super(body.message ?? "No se pudo completar la solicitud.");
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+
+  const body = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw new ApiError(response.status, body ?? {});
+  return body as T;
+}
+
+export function login(email: string, password: string): Promise<AuthSession> {
+  return request<AuthSession>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function refreshSession(refreshToken: string): Promise<AuthSession> {
+  return request<AuthSession>("/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+}
+
+export function getMe(token: string): Promise<{ data: AuthUser }> {
+  return request<{ data: AuthUser }>("/auth/me", {}, token);
+}
+
+export function updateMyProfile(
+  token: string,
+  payload: TenantSelfProfilePayload,
+): Promise<{ data: AuthUser }> {
+  return request<{ data: AuthUser }>(
+    "/auth/me/profile",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function changePassword(token: string, payload: { current_password: string; password: string; password_confirmation: string }): Promise<{ message: string }> {
+  return request<{ message: string }>("/auth/me/password", { method: "PATCH", body: JSON.stringify(payload) }, token);
+}
+
+export function createInvitation(token: string, payload: { name: string; email: string; role: "owner" | "tenant" }): Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }> {
+  return request("/invitations", { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export type ApiInvitation = { id: string; name: string; email: string; role: "owner" | "tenant"; expires_at: string; accepted_at?: string | null };
+export function getInvitations(token: string): Promise<{ data: ApiInvitation[] }> { return request("/invitations", {}, token); }
+export function deleteInvitation(token: string, invitationId: string): Promise<null> { return request(`/invitations/${invitationId}`, { method: "DELETE" }, token); }
+
+export function acceptInvitation(payload: { token: string; password: string; password_confirmation: string }): Promise<{ data: { id: string; email: string; role: string } }> {
+  return request("/invitations/accept", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function forgotPassword(email: string): Promise<{ message: string }> { return request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); }
+export function resetPassword(payload: { email: string; token: string; password: string; password_confirmation: string }): Promise<{ message: string }> { return request("/auth/reset-password", { method: "POST", body: JSON.stringify(payload) }); }
+
+export function getProperties(
+  token: string,
+): Promise<{ data: ApiProperty[]; total: number }> {
+  return request<{ data: ApiProperty[]; total: number }>(
+    "/properties?per_page=100",
+    {},
+    token,
+  );
+}
+
+export function getDashboard(
+  token: string,
+): Promise<{ data: DashboardSummary }> {
+  return request<{ data: DashboardSummary }>("/dashboard", {}, token);
+}
+
+export function saveSettings(
+  token: string,
+  payload: SettingsPayload,
+): Promise<{ data: SettingsResponse }> {
+  return request<{ data: SettingsResponse }>(
+    "/settings",
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function getSettings(token: string): Promise<{ data: SettingsResponse }> {
+  return request<{ data: SettingsResponse }>("/settings", {}, token);
+}
+
+export function getAuditLogs(
+  token: string,
+): Promise<{ data: ApiAuditLog[]; total: number }> {
+  return request<{ data: ApiAuditLog[]; total: number }>(
+    "/audit-logs?per_page=20",
+    {},
+    token,
+  );
+}
+
+export function getNotifications(
+  token: string,
+): Promise<{ data: ApiNotification[]; total: number }> {
+  return request<{ data: ApiNotification[]; total: number }>(
+    "/notifications?per_page=20",
+    {},
+    token,
+  );
+}
+
+export function markNotificationRead(
+  token: string,
+  notificationId: string,
+): Promise<{ data: ApiNotification }> {
+  return request<{ data: ApiNotification }>(
+    `/notifications/${notificationId}/read`,
+    { method: "PATCH" },
+    token,
+  );
+}
+
+export function markAllNotificationsRead(
+  token: string,
+): Promise<{ data: { updated: number } }> {
+  return request<{ data: { updated: number } }>(
+    "/notifications/mark-all-read",
+    { method: "POST" },
+    token,
+  );
+}
+
+export async function downloadFinancialReport(
+  token: string,
+  filters: FinancialReportFilters = {},
+): Promise<void> {
+  const parameters = new URLSearchParams();
+  if (filters.from) parameters.set("from", filters.from);
+  if (filters.to) parameters.set("to", filters.to);
+  if (filters.property_id) parameters.set("property_id", filters.property_id);
+  const query = parameters.size > 0 ? `?${parameters.toString()}` : "";
+  const response = await fetch(`${API_BASE_URL}/reports/financial.csv${query}`, {
+    headers: { Accept: "text/csv", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, body);
+  }
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = `reporte-financiero-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function getTenants(
+  token: string,
+): Promise<{ data: ApiTenant[]; total: number }> {
+  return request<{ data: ApiTenant[]; total: number }>(
+    "/tenants?per_page=100",
+    {},
+    token,
+  );
+}
+
+export function getContracts(
+  token: string,
+): Promise<{ data: ApiContract[]; total: number }> {
+  return request<{ data: ApiContract[]; total: number }>(
+    "/contracts?per_page=100",
+    {},
+    token,
+  );
+}
+
+export function getDocuments(
+  token: string,
+): Promise<{ data: ApiDocument[]; total: number }> {
+  return request<{ data: ApiDocument[]; total: number }>(
+    "/documents",
+    {},
+    token,
+  );
+}
+
+export async function uploadDocument(
+  token: string,
+  payload: DocumentPayload,
+): Promise<{ data: ApiDocument }> {
+  const form = new FormData();
+  form.append("file", payload.file);
+  form.append("type", payload.type);
+  if (payload.lease_id) form.append("lease_id", payload.lease_id);
+  if (payload.property_id) form.append("property_id", payload.property_id);
+  if (payload.tenant_id) form.append("tenant_id", payload.tenant_id);
+  if (payload.ticket_id) form.append("ticket_id", payload.ticket_id);
+
+  const response = await fetch(`${API_BASE_URL}/documents`, {
+    method: "POST",
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const body = await response.json();
+  if (!response.ok) throw new ApiError(response.status, body ?? {});
+  return body as { data: ApiDocument };
+}
+
+export function deleteDocument(token: string, documentId: string): Promise<null> {
+  return request<null>(`/documents/${documentId}`, { method: "DELETE" }, token);
+}
+
+export async function downloadDocument(
+  token: string,
+  documentId: string,
+  filename: string,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/documents/${documentId}/download`, {
+    headers: { Accept: "application/octet-stream", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, body);
+  }
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function createProperty(
+  token: string,
+  payload: PropertyPayload,
+): Promise<{ data: ApiProperty }> {
+  return request<{ data: ApiProperty }>(
+    "/properties",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateProperty(
+  token: string,
+  propertyId: string,
+  payload: PropertyPayload,
+): Promise<{ data: ApiProperty }> {
+  return request<{ data: ApiProperty }>(
+    `/properties/${propertyId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteProperty(
+  token: string,
+  propertyId: string,
+): Promise<null> {
+  return request<null>(
+    `/properties/${propertyId}`,
+    { method: "DELETE" },
+    token,
+  );
+}
+
+export function createTenant(
+  token: string,
+  payload: TenantPayload,
+): Promise<{ data: ApiTenant }> {
+  return request<{ data: ApiTenant }>(
+    "/tenants",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateTenant(
+  token: string,
+  tenantId: string,
+  payload: TenantPayload,
+): Promise<{ data: ApiTenant }> {
+  return request<{ data: ApiTenant }>(
+    `/tenants/${tenantId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteTenant(token: string, tenantId: string): Promise<null> {
+  return request<null>(
+    `/tenants/${tenantId}`,
+    { method: "DELETE" },
+    token,
+  );
+}
+
+export function createContract(
+  token: string,
+  payload: ContractPayload,
+): Promise<{ data: ApiContract }> {
+  return request<{ data: ApiContract }>(
+    "/contracts",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateContract(
+  token: string,
+  contractId: string,
+  payload: ContractPayload,
+): Promise<{ data: ApiContract }> {
+  return request<{ data: ApiContract }>(
+    `/contracts/${contractId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteContract(
+  token: string,
+  contractId: string,
+): Promise<null> {
+  return request<null>(
+    `/contracts/${contractId}`,
+    { method: "DELETE" },
+    token,
+  );
+}
+
+export function createRenewalDraft(
+  token: string,
+  contractId: string,
+): Promise<{ data: ApiContract; idempotent: boolean }> {
+  return request<{ data: ApiContract; idempotent: boolean }>(
+    `/contracts/${contractId}/renewal-draft`,
+    { method: "POST" },
+    token,
+  );
+}
+
+export function activateRenewal(
+  token: string,
+  contractId: string,
+): Promise<{ data: ApiContract; generated: number }> {
+  return request<{ data: ApiContract; generated: number }>(
+    `/contracts/${contractId}/activate-renewal`,
+    { method: "POST" },
+    token,
+  );
+}
+
+export function generateContractRents(
+  token: string,
+  contractId: string,
+  through?: string,
+): Promise<{ message: string; data: ApiContract; generated: number }> {
+  return request<{ message: string; data: ApiContract; generated: number }>(
+    `/contracts/${contractId}/generate-rents`,
+    { method: "POST", body: JSON.stringify(through ? { through } : {}) },
+    token,
+  );
+}
+
+export async function downloadContractPdf(
+  token: string,
+  contractId: string,
+  code: string,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/contracts/${contractId}/pdf`, {
+    headers: { Accept: "application/pdf", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, body);
+  }
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = `contrato-${code.toLowerCase()}.pdf`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function createPayment(
+  token: string,
+  payload: PaymentPayload,
+): Promise<{ data: { id: string } }> {
+  return request<{ data: { id: string } }>(
+    "/payments",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function getExpenses(
+  token: string,
+): Promise<{ data: ApiExpense[]; total: number }> {
+  return request<{ data: ApiExpense[]; total: number }>(
+    "/expenses?per_page=100",
+    {},
+    token,
+  );
+}
+
+export function createExpense(
+  token: string,
+  payload: ExpensePayload,
+): Promise<{ data: ApiExpense }> {
+  return request<{ data: ApiExpense }>(
+    "/expenses",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateExpense(
+  token: string,
+  expenseId: string,
+  payload: ExpensePayload,
+): Promise<{ data: ApiExpense }> {
+  return request<{ data: ApiExpense }>(
+    `/expenses/${expenseId}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteExpense(token: string, expenseId: string): Promise<null> {
+  return request<null>(`/expenses/${expenseId}`, { method: "DELETE" }, token);
+}
+
+export function getTickets(
+  token: string,
+): Promise<{ data: ApiTicket[]; total: number }> {
+  return request<{ data: ApiTicket[]; total: number }>(
+    "/tickets?per_page=100",
+    {},
+    token,
+  );
+}
+
+export function createTicket(
+  token: string,
+  payload: TicketPayload,
+): Promise<{ data: ApiTicket }> {
+  return request<{ data: ApiTicket }>(
+    "/tickets",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateTicket(
+  token: string,
+  ticketId: string,
+  payload: TicketUpdatePayload,
+): Promise<{ data: ApiTicket }> {
+  return request<{ data: ApiTicket }>(
+    `/tickets/${ticketId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function createTicketMessage(
+  token: string,
+  ticketId: string,
+  payload: { body: string; internal?: boolean },
+): Promise<{ data: ApiTicketMessage }> {
+  return request<{ data: ApiTicketMessage }>(
+    `/tickets/${ticketId}/messages`,
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}

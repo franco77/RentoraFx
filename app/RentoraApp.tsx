@@ -1,0 +1,536 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  Building2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  ShieldCheck,
+} from "lucide-react";
+import RentalDashboard from "./RentalDashboard";
+import {
+  ApiError,
+  ApiContract,
+  ApiAuditLog,
+  ApiDocument,
+  ApiExpense,
+  ApiNotification,
+  ApiTicket,
+  AuthSession,
+  DashboardSummary,
+  GlobalSettings,
+  ApiProperty,
+  ApiTenant,
+  PropertyPayload,
+  DocumentPayload,
+  SettingsPayload,
+  ContractPayload,
+  ExpensePayload,
+  FinancialReportFilters,
+  PaymentPayload,
+  TicketPayload,
+  TicketUpdatePayload,
+  TenantSelfProfilePayload,
+  TenantPayload,
+  createProperty,
+  activateRenewal,
+  createRenewalDraft,
+  createPayment,
+  createExpense,
+  createTicket,
+  createContract,
+  createTenant,
+  deleteProperty,
+  deleteDocument,
+  deleteContract,
+  deleteTenant,
+  getDashboard,
+  getAuditLogs,
+  getDocuments,
+  getSettings,
+  getExpenses,
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  getContracts,
+  getTickets,
+  generateContractRents,
+  getMe,
+  getProperties,
+  getTenants,
+  login,
+  downloadDocument,
+  downloadContractPdf,
+  downloadFinancialReport,
+  refreshSession,
+  saveSettings,
+  uploadDocument,
+  updateProperty,
+  updateExpense,
+  updateContract,
+  updateTenant,
+  updateTicket,
+  updateMyProfile,
+  changePassword,
+  createInvitation,
+  getInvitations,
+  deleteInvitation,
+  ApiInvitation,
+  createTicketMessage,
+  deleteExpense,
+} from "./api";
+
+const STORAGE_KEY = "rentora_session";
+
+export default function RentoraApp() {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [properties, setProperties] = useState<ApiProperty[] | null>(null);
+  const [tenants, setTenants] = useState<ApiTenant[] | null>(null);
+  const [contracts, setContracts] = useState<ApiContract[] | null>(null);
+  const [documents, setDocuments] = useState<ApiDocument[] | null>(null);
+  const [tickets, setTickets] = useState<ApiTicket[] | null>(null);
+  const [expenses, setExpenses] = useState<ApiExpense[] | null>(null);
+  const [auditLogs, setAuditLogs] = useState<ApiAuditLog[] | null>(null);
+  const [notifications, setNotifications] = useState<ApiNotification[] | null>(null);
+  const [invitations, setInvitations] = useState<ApiInvitation[] | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
+  const [booting, setBooting] = useState(true);
+
+  const loadPortfolio = useCallback(async (token: string) => {
+    const [properties, tenants, contracts, documents, tickets, expenses, dashboard, settings, audits, notifications] =
+      await Promise.allSettled([
+        getProperties(token),
+        getTenants(token),
+        getContracts(token),
+        getDocuments(token),
+        getTickets(token),
+        getExpenses(token),
+        getDashboard(token),
+        getSettings(token),
+        getAuditLogs(token),
+        getNotifications(token),
+      ]);
+    setProperties(properties.status === "fulfilled" ? properties.value.data : []);
+    setTenants(tenants.status === "fulfilled" ? tenants.value.data : []);
+    setContracts(contracts.status === "fulfilled" ? contracts.value.data : []);
+    setDocuments(documents.status === "fulfilled" ? documents.value.data : []);
+    setTickets(tickets.status === "fulfilled" ? tickets.value.data : []);
+    setExpenses(expenses.status === "fulfilled" ? expenses.value.data : []);
+    setSummary(dashboard.status === "fulfilled" ? dashboard.value.data : null);
+    setGlobalSettings(settings.status === "fulfilled" ? settings.value.data.settings : {});
+    setAuditLogs(audits.status === "fulfilled" ? audits.value.data : []);
+    setNotifications(notifications.status === "fulfilled" ? notifications.value.data : []);
+  }, []);
+
+  const persist = (next: AuthSession | null) => {
+    setSession(next);
+    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(STORAGE_KEY);
+  };
+
+  useEffect(() => {
+    const restore = async () => {
+      const stored = sessionStorage.getItem(STORAGE_KEY);
+      if (!stored) return setBooting(false);
+
+      try {
+        const parsed = JSON.parse(stored) as AuthSession;
+        const me = await getMe(parsed.access_token);
+        persist({ ...parsed, user: me.data });
+      } catch {
+        try {
+          const parsed = JSON.parse(stored) as AuthSession;
+          persist(await refreshSession(parsed.refresh_token));
+        } catch {
+          persist(null);
+        }
+      } finally {
+        setBooting(false);
+      }
+    };
+    void restore();
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+
+    const load = async () => {
+      await loadPortfolio(session.access_token);
+    };
+    void load();
+  }, [session, loadPortfolio]);
+
+  if (booting) {
+    return (
+      <div className="auth-loading">
+        <LoaderCircle className="spin" size={28} />
+        <span>Conectando con Rentora…</span>
+      </div>
+    );
+  }
+
+  if (!session) return <LoginScreen onAuthenticated={persist} />;
+
+  const handleCreateProperty = async (payload: PropertyPayload) => {
+    await createProperty(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateProperty = async (
+    propertyId: string,
+    payload: PropertyPayload,
+  ) => {
+    await updateProperty(session.access_token, propertyId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteProperty = async (propertyId: string) => {
+    await deleteProperty(session.access_token, propertyId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleCreateTenant = async (payload: TenantPayload) => {
+    await createTenant(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateTenant = async (
+    tenantId: string,
+    payload: TenantPayload,
+  ) => {
+    await updateTenant(session.access_token, tenantId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteTenant = async (tenantId: string) => {
+    await deleteTenant(session.access_token, tenantId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleCreateContract = async (payload: ContractPayload) => {
+    await createContract(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateContract = async (
+    contractId: string,
+    payload: ContractPayload,
+  ) => {
+    await updateContract(session.access_token, contractId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteContract = async (contractId: string) => {
+    await deleteContract(session.access_token, contractId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleCreateRenewalDraft = async (contractId: string) => {
+    await createRenewalDraft(session.access_token, contractId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleActivateRenewal = async (contractId: string) => {
+    await activateRenewal(session.access_token, contractId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUploadDocument = async (payload: DocumentPayload) => {
+    await uploadDocument(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteDocument = async (documentId: string) => {
+    await deleteDocument(session.access_token, documentId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDownloadDocument = async (document: ApiDocument) => {
+    await downloadDocument(session.access_token, document.id, document.name);
+  };
+
+  const handleGenerateContractRents = async (contractId: string) => {
+    const result = await generateContractRents(session.access_token, contractId);
+    await loadPortfolio(session.access_token);
+    return result.message;
+  };
+
+  const handleDownloadContract = async (contract: ApiContract) => {
+    await downloadContractPdf(session.access_token, contract.id, contract.code);
+  };
+
+  const handleCreatePayment = async (payload: PaymentPayload) => {
+    await createPayment(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleSaveSettings = async (payload: SettingsPayload) => {
+    const result = await saveSettings(session.access_token, payload);
+    persist({
+      ...session,
+      user: { ...session.user, organization: result.data.organization },
+    });
+    setGlobalSettings(result.data.settings);
+    const audits = await getAuditLogs(session.access_token);
+    setAuditLogs(audits.data);
+  };
+
+  const handleCreateExpense = async (payload: ExpensePayload) => {
+    await createExpense(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateExpense = async (
+    expenseId: string,
+    payload: ExpensePayload,
+  ) => {
+    await updateExpense(session.access_token, expenseId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    await deleteExpense(session.access_token, expenseId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleCreateTicket = async (payload: TicketPayload) => {
+    await createTicket(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateTicket = async (
+    ticketId: string,
+    payload: TicketUpdatePayload,
+  ) => {
+    await updateTicket(session.access_token, ticketId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUploadTicketEvidence = async (ticketId: string, file: File) => {
+    await uploadDocument(session.access_token, { file, type: "maintenance", ticket_id: ticketId });
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDownloadTicketEvidence = async (documentId: string, name: string) => {
+    await downloadDocument(session.access_token, documentId, name);
+  };
+
+  const handleCreateTicketMessage = async (
+    ticketId: string,
+    body: string,
+    internal: boolean,
+  ) => {
+    await createTicketMessage(session.access_token, ticketId, { body, internal });
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateMyProfile = async (payload: TenantSelfProfilePayload) => {
+    const result = await updateMyProfile(session.access_token, payload);
+    persist({ ...session, user: result.data });
+  };
+
+  const handleChangePassword = async (payload: { current_password: string; password: string; password_confirmation: string }) => {
+    await changePassword(session.access_token, payload);
+  };
+  const handleCreateInvitation = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => createInvitation(session.access_token, payload);
+  const handleLoadInvitations = async () => { const result = await getInvitations(session.access_token); setInvitations(result.data); };
+  const handleRevokeInvitation = async (id: string) => { await deleteInvitation(session.access_token, id); await handleLoadInvitations(); };
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    const result = await markNotificationRead(session.access_token, notificationId);
+    setNotifications((current) => current?.map((notification) =>
+      notification.id === notificationId ? result.data : notification,
+    ) ?? current);
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    await markAllNotificationsRead(session.access_token);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleExportFinancialReport = async (filters: FinancialReportFilters = {}) => {
+    await downloadFinancialReport(session.access_token, filters);
+  };
+
+  return (
+    <RentalDashboard
+      user={session.user}
+      properties={properties}
+      tenants={tenants}
+      contracts={contracts}
+      documents={documents}
+      tickets={tickets}
+      expenses={expenses}
+      auditLogs={auditLogs}
+      notifications={notifications}
+      summary={summary}
+      globalSettings={globalSettings}
+      onCreateProperty={handleCreateProperty}
+      onUpdateProperty={handleUpdateProperty}
+      onDeleteProperty={handleDeleteProperty}
+      onCreateTenant={handleCreateTenant}
+      onUpdateTenant={handleUpdateTenant}
+      onDeleteTenant={handleDeleteTenant}
+      onCreateContract={handleCreateContract}
+      onUpdateContract={handleUpdateContract}
+      onDeleteContract={handleDeleteContract}
+      onCreateRenewalDraft={handleCreateRenewalDraft}
+      onActivateRenewal={handleActivateRenewal}
+      onGenerateContractRents={handleGenerateContractRents}
+      onDownloadContract={handleDownloadContract}
+      onUploadDocument={handleUploadDocument}
+      onDeleteDocument={handleDeleteDocument}
+      onDownloadDocument={handleDownloadDocument}
+      onCreatePayment={handleCreatePayment}
+      onSaveSettings={handleSaveSettings}
+      onCreateExpense={handleCreateExpense}
+      onUpdateExpense={handleUpdateExpense}
+      onDeleteExpense={handleDeleteExpense}
+      onCreateTicket={handleCreateTicket}
+      onUpdateTicket={handleUpdateTicket}
+      onUploadTicketEvidence={handleUploadTicketEvidence}
+      onDownloadTicketEvidence={handleDownloadTicketEvidence}
+      onMarkNotificationRead={handleMarkNotificationRead}
+      onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+      onExportFinancialReport={handleExportFinancialReport}
+      onCreateTicketMessage={handleCreateTicketMessage}
+      onUpdateMyProfile={handleUpdateMyProfile}
+      onChangePassword={handleChangePassword}
+      onCreateInvitation={handleCreateInvitation}
+      invitations={invitations}
+      onLoadInvitations={handleLoadInvitations}
+      onRevokeInvitation={handleRevokeInvitation}
+      onLogout={() => persist(null)}
+    />
+  );
+}
+
+function LoginScreen({
+  onAuthenticated,
+}: {
+  onAuthenticated: (session: AuthSession) => void;
+}) {
+  const [email, setEmail] = useState("admin@rentora.local");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      onAuthenticated(await login(email, password));
+    } catch (caught) {
+      if (caught instanceof ApiError) {
+        const validation = caught.body.errors
+          ? Object.values(caught.body.errors).flat()[0]
+          : null;
+        setError(validation ?? caught.message);
+      } else {
+        setError(
+          "No se pudo conectar con la API. Comprueba que Laravel esté ejecutándose en el puerto 8000.",
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="auth-shell">
+      <section className="auth-aside">
+        <div className="auth-brand">
+          <span>R</span>
+          <div>
+            <strong>Rentora</strong>
+            <small>GESTIÓN PATRIMONIAL</small>
+          </div>
+        </div>
+        <div className="auth-copy">
+          <span>ADMINISTRACIÓN INMOBILIARIA</span>
+          <h1>Tu cartera, tus rentas y tus inquilinos en un solo lugar.</h1>
+          <p>
+            Control financiero, contratos, incidencias y documentación con
+            seguridad por roles.
+          </p>
+        </div>
+        <div className="auth-security">
+          <ShieldCheck size={20} />
+          <div>
+            <strong>Acceso protegido</strong>
+            <small>Sesiones JWT y aislamiento por organización</small>
+          </div>
+        </div>
+      </section>
+      <section className="auth-panel">
+        <form className="auth-card" onSubmit={submit}>
+          <div className="auth-card-icon">
+            <Building2 size={24} />
+          </div>
+          <span>BIENVENIDO DE NUEVO</span>
+          <h2>Inicia sesión en Rentora</h2>
+          <p>
+            Introduce las credenciales del administrador que acabas de
+            configurar.
+          </p>
+          {error && (
+            <div className="auth-error" role="alert">
+              {error}
+            </div>
+          )}
+          <label className="form-label" htmlFor="email">
+            Correo electrónico
+          </label>
+          <input
+            id="email"
+            className="form-control"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="username"
+            required
+          />
+          <label className="form-label" htmlFor="password">
+            Contraseña
+          </label>
+          <div className="password-field">
+            <KeyRound size={17} />
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={
+                showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+              }
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+          <button className="auth-submit" disabled={loading}>
+            {loading ? (
+              <>
+                <LoaderCircle className="spin" size={18} /> Verificando…
+              </>
+            ) : (
+              "Entrar al panel"
+            )}
+          </button>
+          <a className="link-button" href="/forgot-password">Olvidé mi contraseña</a>
+          <small className="auth-help">API local: Laravel + PostgreSQL</small>
+        </form>
+      </section>
+    </main>
+  );
+}

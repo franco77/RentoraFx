@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use Illuminate\Support\Str;
+use RuntimeException;
+use stdClass;
+
+class JwtService
+{
+    public function issue(User $user): array
+    {
+        $now = time();
+        $common = [
+            'iss' => config('jwt.issuer'),
+            'sub' => $user->id,
+            'org' => $user->organization_id,
+            'role' => $user->role,
+            'iat' => $now,
+            'nbf' => $now,
+        ];
+
+        $accessTtl = config('jwt.access_ttl');
+
+        return [
+            'access_token' => $this->encode($common + ['type' => 'access', 'jti' => (string) Str::uuid(), 'exp' => $now + $accessTtl]),
+            'refresh_token' => $this->encode($common + ['type' => 'refresh', 'jti' => (string) Str::uuid(), 'exp' => $now + config('jwt.refresh_ttl')]),
+            'token_type' => 'Bearer',
+            'expires_in' => $accessTtl,
+        ];
+    }
+
+    public function decode(string $token, string $expectedType): stdClass
+    {
+        $payload = JWT::decode($token, new Key($this->secret(), 'HS256'));
+
+        if (($payload->iss ?? null) !== config('jwt.issuer') || ($payload->type ?? null) !== $expectedType || empty($payload->sub)) {
+            throw new RuntimeException('Token inválido.');
+        }
+
+        return $payload;
+    }
+
+    private function encode(array $payload): string
+    {
+        return JWT::encode($payload, $this->secret(), 'HS256');
+    }
+
+    private function secret(): string
+    {
+        $secret = (string) config('jwt.secret');
+        if ($secret === '') {
+            throw new RuntimeException('JWT_SECRET o APP_KEY no está configurado.');
+        }
+
+        return $secret;
+    }
+}

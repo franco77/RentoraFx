@@ -1,5 +1,5 @@
-import RentalDashboard from "./RentalDashboard";
+import RentoraApp from "./RentoraApp";
 
 export default function Home() {
-  return <RentalDashboard />;
+  return <RentoraApp />;
 }

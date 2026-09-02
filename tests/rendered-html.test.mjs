@@ -20,9 +20,7 @@ test("renderiza el panel de Rentora", async () => {
   const html = await response.text();
   assert.match(html, /<title>Rentora \| Gestión patrimonial<\/title>/i);
   assert.match(html, /Tu patrimonio, bajo control/);
-  assert.match(html, /Ingresos este mes/);
-  assert.match(html, /Propiedades/);
-  assert.match(html, /Configuración/);
+  assert.match(html, /Conectando con Rentora/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|Building your site/i);
 });
 
@@ -36,4 +34,31 @@ test("incluye metadatos sociales y retira el starter", async () => {
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await access(new URL("../public/og.png", import.meta.url));
   await assert.rejects(access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)));
+});
+
+test("incluye los módulos operativos de propiedades, inquilinos, contratos, documentos, cobros y tickets", async () => {
+  const [dashboard, tenantForm, contractForm, paymentForm, ticketForm, ticketDetail, api] = await Promise.all([
+    readFile(new URL("../app/RentalDashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/TenantFormModal.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/ContractFormModal.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/PaymentFormModal.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/TicketFormModal.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/TicketDetailModal.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(dashboard, /Nuevo inquilino/);
+  assert.match(dashboard, /Configuración global/);
+  assert.match(dashboard, /Documentos/);
+  assert.match(dashboard, /Descargar contrato PDF/);
+  assert.match(tenantForm, /Registrar un inquilino/);
+  assert.match(contractForm, /Formalizar un contrato/);
+  assert.match(paymentForm, /Aplicar un pago/);
+  assert.match(ticketForm, /Abrir un ticket/);
+  assert.match(ticketDetail, /Conversación/);
+  assert.match(api, /\/tenants\?per_page=100/);
+  assert.match(api, /\/contracts\?per_page=100/);
+  assert.match(api, /"\/payments"/);
+  assert.match(api, /\/tickets\?per_page=100/);
+  assert.match(api, /\/documents/);
+  assert.match(api, /\/contracts\/\$\{contractId\}\/pdf/);
 });
