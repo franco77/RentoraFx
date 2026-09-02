@@ -176,6 +176,12 @@ export default function RentoraApp() {
     void load();
   }, [session, loadPortfolio]);
 
+  const handleLoadCalendarEvents = useCallback(async (range: { from: string; to: string }) => {
+    if (!session) return;
+    const result = await getCalendarEvents(session.access_token, range);
+    setCalendarEvents(result.data);
+  }, [session]);
+
   if (booting) {
     return (
       <div className="auth-loading">
@@ -339,11 +345,6 @@ export default function RentoraApp() {
     await createTicketMessage(session.access_token, ticketId, { body, internal });
     await loadPortfolio(session.access_token);
   };
-
-  const handleLoadCalendarEvents = useCallback(async (range: { from: string; to: string }) => {
-    const result = await getCalendarEvents(session.access_token, range);
-    setCalendarEvents(result.data);
-  }, [session.access_token]);
 
   const handleCreateCalendarEvent = async (payload: CalendarEventPayload) => {
     const result = await createCalendarEvent(session.access_token, payload);
