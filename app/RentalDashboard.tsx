@@ -270,18 +270,18 @@ function formatMoney(minor: number, currency = "EUR") {
   }).format(minor / 100);
 }
 
-function CashflowChart() {
+function CashflowChart({ cashflow, currency }: { cashflow: DashboardSummary["cashflow"]; currency: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!canvas.current) return;
     const chart = new Chart(canvas.current, {
       type: "bar",
       data: {
-        labels: ["Mar", "Abr", "May", "Jun", "Jul", "Ago"],
+        labels: cashflow.map((month) => new Date(`${month.month}T12:00:00`).toLocaleDateString("es-ES", { month: "short" }).replace(".", "")),
         datasets: [
           {
             label: "Ingresos",
-            data: [14800, 16540, 15300, 19200, 19440, 18460],
+            data: cashflow.map((month) => month.income_minor / 100),
             backgroundColor: "#3874ff",
             borderRadius: 3,
             barPercentage: 0.72,
@@ -289,7 +289,7 @@ function CashflowChart() {
           },
           {
             label: "Gastos",
-            data: [3100, 4200, 3600, 5100, 3750, 4370],
+            data: cashflow.map((month) => month.expenses_minor / 100),
             backgroundColor: "#85a9ff",
             borderRadius: 3,
             barPercentage: 0.72,
@@ -308,7 +308,7 @@ function CashflowChart() {
             cornerRadius: 5,
             callbacks: {
               label: (ctx) =>
-                ` ${ctx.dataset.label}: €${Number(ctx.raw).toLocaleString("es-ES")}`,
+                ` ${ctx.dataset.label}: ${formatMoney(Math.round(Number(ctx.raw) * 100), currency)}`,
             },
           },
         },
@@ -325,14 +325,14 @@ function CashflowChart() {
             ticks: {
               color: "#8a929d",
               font: { size: 10 },
-              callback: (value) => `${Number(value) / 1000}k`,
+              callback: (value) => formatMoney(Math.round(Number(value) * 100), currency),
             },
           },
         },
       },
     });
     return () => chart.destroy();
-  }, []);
+  }, [cashflow, currency]);
   return (
     <canvas
       ref={canvas}
@@ -378,6 +378,13 @@ function DashboardView({
   const occupancy = summary?.properties.total
     ? (summary.properties.rented / summary.properties.total) * 100
     : 0;
+  const currency = summary?.finance.currency ?? "EUR";
+  const cashflowIncome = summary?.cashflow.reduce((total, month) => total + month.income_minor, 0) ?? 0;
+  const cashflowExpenses = summary?.cashflow.reduce((total, month) => total + month.expenses_minor, 0) ?? 0;
+  const cashflowNet = cashflowIncome - cashflowExpenses;
+  const netMargin = cashflowIncome > 0 ? (cashflowNet / cashflowIncome) * 100 : 0;
+  const rentedShare = summary?.properties.total ? (summary.properties.rented / summary.properties.total) * 100 : 0;
+  const availableShare = summary?.properties.total ? (summary.properties.available / summary.properties.total) * 100 : 0;
   return (
     <>
       <section className="portfolio-hero">
@@ -385,15 +392,14 @@ function DashboardView({
           <span>RESUMEN DE CARTERA</span>
           <h2>Tu patrimonio, bajo control.</h2>
           <p>
-            Todos los cobros, contratos e incidencias de agosto en un solo
-            lugar.
+            Cobros, gastos, contratos e incidencias actualizados desde tu cartera.
           </p>
         </div>
         <div className="yield-stat">
-          <span>Rentabilidad neta</span>
-          <strong>6,8%</strong>
+          <span>Resultado neto · 6 meses</span>
+          <strong>{summary ? formatMoney(cashflowNet, currency) : "—"}</strong>
           <small>
-            <TrendingUp size={13} /> +0,6 pts este año
+            <TrendingUp size={13} /> {summary ? `${netMargin.toLocaleString("es-ES", { maximumFractionDigits: 1 })}% de margen` : "Cargando datos"}
           </small>
         </div>
       </section>
@@ -469,26 +475,23 @@ function DashboardView({
                 <span>FLUJO DE CAJA</span>
                 <h3>Ingresos y gastos</h3>
               </div>
-              <select className="form-select form-select-sm">
-                <option>Últimos 6 meses</option>
-                <option>Este año</option>
-              </select>
+              <span className="toolbar-caption">Últimos 6 meses</span>
             </div>
             <div className="chart-summary">
               <span>
                 <i className="legend-green" />
-                Ingresos <b>€103.740</b>
+                Ingresos <b>{summary ? formatMoney(cashflowIncome, currency) : "—"}</b>
               </span>
               <span>
                 <i className="legend-gold" />
-                Gastos <b>€24.120</b>
+                Gastos <b>{summary ? formatMoney(cashflowExpenses, currency) : "—"}</b>
               </span>
               <span className="ms-auto net-result">
-                Neto <b>€79.620</b>
+                Neto <b>{summary ? formatMoney(cashflowNet, currency) : "—"}</b>
               </span>
             </div>
             <div className="chart-area">
-              <CashflowChart />
+              <CashflowChart cashflow={summary?.cashflow ?? []} currency={currency} />
             </div>
           </article>
         </div>
@@ -499,41 +502,16 @@ function DashboardView({
                 <span>REQUIEREN ATENCIÓN</span>
                 <h3>Alertas recientes</h3>
               </div>
-              <button className="link-button">Ver todas</button>
+              <span className="toolbar-caption">Datos en tiempo real</span>
             </div>
-            <button className="attention-row" onClick={() => go("pagos")}>
-              <span className="attention-icon red">
-                <AlertTriangle size={16} />
+            {summary === null ? <div className="dashboard-empty"><LoaderCircle className="spin" size={16} /> Cargando alertas…</div> : summary.alerts.length === 0 ? <div className="dashboard-empty"><Check size={16} /> No hay alertas que requieran atención.</div> : summary.alerts.map((alert) => <button className="attention-row" key={alert.id} onClick={() => go(alert.target)}>
+              <span className={`attention-icon ${alert.severity === "danger" ? "red" : alert.severity === "warning" ? "amber" : "blue"}`}>
+                {alert.type === "overdue_payment" ? <AlertTriangle size={16} /> : alert.type === "lease_expiry" ? <Clock3 size={16} /> : <Wrench size={16} />}
               </span>
-              <div>
-                <strong>Pago atrasado · 8 días</strong>
-                <small>Ático Gran Vía · Carlos M.</small>
-              </div>
-              <b>€1.250</b>
+              <div><strong>{alert.title}</strong><small>{alert.detail}</small></div>
+              <b>{alert.amount_minor !== null ? formatMoney(alert.amount_minor, currency) : "Revisar"}</b>
               <ChevronRight size={15} />
-            </button>
-            <button className="attention-row" onClick={() => go("contratos")}>
-              <span className="attention-icon amber">
-                <Clock3 size={16} />
-              </span>
-              <div>
-                <strong>Contrato por vencer</strong>
-                <small>Local Malasaña · 14 días</small>
-              </div>
-              <b>Revisar</b>
-              <ChevronRight size={15} />
-            </button>
-            <button className="attention-row" onClick={() => go("tickets")}>
-              <span className="attention-icon blue">
-                <Wrench size={16} />
-              </span>
-              <div>
-                <strong>Nueva incidencia</strong>
-                <small>Fuga de agua · Prioridad alta</small>
-              </div>
-              <b>Abrir</b>
-              <ChevronRight size={15} />
-            </button>
+            </button>)}
           </article>
         </div>
       </section>
@@ -543,51 +521,19 @@ function DashboardView({
             <div className="section-head">
               <div>
                 <span>ÚLTIMOS MOVIMIENTOS</span>
-                <h3>Actividad financiera</h3>
+                <h3>Actividad reciente</h3>
               </div>
               <button className="link-button" onClick={() => go("pagos")}>
                 Ver movimientos
               </button>
             </div>
-            <div className="activity-row">
-              <span className="activity-icon income">
-                <TrendingUp size={16} />
+            {summary === null ? <div className="dashboard-empty"><LoaderCircle className="spin" size={16} /> Cargando actividad…</div> : summary.activity.length === 0 ? <div className="dashboard-empty"><ReceiptText size={16} /> Aún no hay movimientos ni incidencias registradas.</div> : summary.activity.map((activity) => <button className="activity-row" key={activity.id} onClick={() => go(activity.target)}>
+              <span className={`activity-icon ${activity.type === "income" ? "income" : activity.type === "expense" ? "expense" : "ticket"}`}>
+                {activity.type === "income" ? <TrendingUp size={16} /> : activity.type === "expense" ? <TrendingDown size={16} /> : <Wrench size={16} />}
               </span>
-              <div>
-                <strong>Renta · Piso Retiro</strong>
-                <small>Lucía Torres · Domiciliación</small>
-              </div>
-              <span>
-                <b>+ €1.080</b>
-                <small>Hoy, 09:14</small>
-              </span>
-            </div>
-            <div className="activity-row">
-              <span className="activity-icon expense">
-                <TrendingDown size={16} />
-              </span>
-              <div>
-                <strong>Reparación de caldera</strong>
-                <small>Ático Gran Vía · Fontanería Ruiz</small>
-              </div>
-              <span>
-                <b>− €340</b>
-                <small>Ayer, 16:22</small>
-              </span>
-            </div>
-            <div className="activity-row">
-              <span className="activity-icon income">
-                <TrendingUp size={16} />
-              </span>
-              <div>
-                <strong>Renta · Local Malasaña</strong>
-                <small>Estudio Norte SL · Transferencia</small>
-              </div>
-              <span>
-                <b>+ €1.800</b>
-                <small>27 ago, 11:03</small>
-              </span>
-            </div>
+              <div><strong>{activity.title}</strong><small>{activity.detail}</small></div>
+              <span><b className={activity.type === "income" ? "income-amount" : activity.type === "expense" ? "expense-amount" : ""}>{activity.amount_minor === null ? "Abrir" : `${activity.type === "expense" ? "−" : "+"} ${formatMoney(activity.amount_minor, currency)}`}</b><small>{new Date(activity.occurred_at).toLocaleDateString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
+            </button>)}
           </article>
         </div>
         <div className="col-12 col-xl-5">
@@ -599,7 +545,7 @@ function DashboardView({
               </div>
             </div>
             <div className="occupancy-body">
-              <div className="donut">
+              <div className="donut" style={{ background: `conic-gradient(var(--green) 0 ${rentedShare}%, var(--gold) ${rentedShare}% ${rentedShare + availableShare}%, #a9b2ba ${rentedShare + availableShare}% 100%)` }}>
                 <strong>{summary?.properties.total ?? "—"}</strong>
                 <span>unidades</span>
               </div>

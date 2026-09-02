@@ -34,7 +34,7 @@ Rentora esta compuesta por un panel web React y una API REST en Laravel. La sepa
 
 ### Paneles y experiencia de usuario
 
-- Dashboard del propietario con KPIs, graficos de ingresos y gastos, alertas y actividad reciente.
+- Dashboard del propietario con KPIs, flujo de caja real de los últimos seis meses, resultado neto, alertas priorizadas y actividad reciente.
 - Portal del inquilino para consultar contrato, documentos, pagos y tickets.
 - Panel responsivo inspirado en patrones visuales SaaS, construido con Bootstrap 5, Chart.js y componentes reutilizables.
 - Tema claro, oscuro o del sistema; color corporativo y logo configurables.

@@ -448,9 +448,34 @@ export type DashboardSummary = {
     income_minor: number;
     expenses_minor: number;
     receivable_minor: number;
+    net_minor: number;
     currency: string;
   };
   open_tickets: number;
+  cashflow: Array<{
+    month: string;
+    income_minor: number;
+    expenses_minor: number;
+  }>;
+  alerts: Array<{
+    id: string;
+    type: "overdue_payment" | "lease_expiry" | "ticket";
+    severity: "danger" | "warning" | "info";
+    title: string;
+    detail: string;
+    amount_minor: number | null;
+    target: "pagos" | "contratos" | "tickets";
+    occurred_at: string;
+  }>;
+  activity: Array<{
+    id: string;
+    type: "income" | "expense" | "ticket";
+    title: string;
+    detail: string;
+    amount_minor: number | null;
+    occurred_at: string;
+    target: "pagos" | "tickets";
+  }>;
 };
 
 type ApiErrorBody = { message?: string; errors?: Record<string, string[]> };
