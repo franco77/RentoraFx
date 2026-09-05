@@ -28,6 +28,7 @@ Rentora esta compuesta por un panel web React y una API REST en Laravel. La sepa
 - Generacion de rentas mensuales, facturas pendientes y control de atrasos.
 - Registro de pagos manuales, recibos descargables y estados pendiente, pagado y atrasado.
 - Registro de gastos y flujo de caja por propiedad y consolidado.
+- Directorio de proveedores con contacto, especialidad, datos fiscales, estado y enlace opcional a cada gasto.
 - Tickets de mantenimiento, quejas y sugerencias con prioridad, responsables, mensajes, presupuesto, evidencia y costo final.
 - Calendario mensual por rol con rentas y vencimientos de contrato automáticos, además de visitas, inspecciones, mantenimientos y recordatorios manuales.
 - Gestion de documentos asociados a contratos, propiedades e inquilinos.
@@ -192,6 +193,12 @@ Con `MAIL_MAILER=log`, Laravel no entrega correos: los guarda en el log para pru
 
 El modulo **Ajustes** guarda en la base de datos la informacion de organizacion, moneda, pais, zona horaria, apariencia, logo, impuestos, formatos de contrato/recibo, metodos de pago, limites de notificacion y plantillas de comunicacion.
 
+En **Ajustes → Pagos** se pueden preparar y activar Stripe y Mercado Pago por separado. Una pasarela solo puede activarse con el método Tarjeta habilitado, sus credenciales y el secreto de su webhook. Las claves privadas se cifran antes de persistirse, no vuelven a la interfaz y tampoco se guardan en la auditoría; el panel únicamente indica si ya están configuradas. Los inquilinos verán el acceso de pago correspondiente junto a cada recibo pendiente; una confirmación firmada actualiza el recibo una sola vez, incluso si el proveedor reintenta el aviso.
+
+### Claves API para integraciones
+
+En **Ajustes → Seguridad y auditoría**, un administrador puede crear credenciales dinámicas para una app móvil, tienda o integración externa. Cada clave tiene permisos de `read` o `read_write`, puede revocarse en cualquier momento y su secreto solo se muestra una vez. Para usarla, la integración debe enviar `Authorization: Bearer rnt_live_...` o el encabezado `X-API-Key`. Las claves de lectura solo permiten solicitudes `GET` y `HEAD`.
+
 ## API REST
 
 Base URL: `/api/v1`  
@@ -199,12 +206,13 @@ Autenticacion: `Authorization: Bearer <jwt>` en los endpoints protegidos.
 
 | Area | Endpoints principales |
 | --- | --- |
-| Autenticacion | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
+| Autenticacion | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `PATCH /auth/me/profile` (inquilino), `PATCH /auth/me/account` (administrador/propietario), `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Propiedades | `GET|POST /properties`, `GET|PUT|DELETE /properties/{id}` |
 | Inquilinos | `GET|POST /tenants`, `GET|PUT|DELETE /tenants/{id}` |
 | Contratos | `GET|POST /contracts`, `GET|PUT|DELETE /contracts/{id}`, `POST /contracts/{id}/generate-rents`, `POST /contracts/{id}/renewal-draft`, `POST /contracts/{id}/activate-renewal`, `GET /contracts/{id}/pdf` |
 | Cobros | `GET|POST /payments` |
 | Gastos | `GET|POST /expenses`, `PUT|DELETE /expenses/{id}` |
+| Proveedores | `GET|POST /suppliers`, `GET|PUT|DELETE /suppliers/{id}` |
 | Tickets | `GET|POST /tickets`, `GET|PATCH /tickets/{id}`, `POST /tickets/{id}/messages` |
 | Documentos | `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}` |
 | Reportes | `GET /dashboard`, `GET /reports/financial.csv` |
@@ -213,6 +221,8 @@ Autenticacion: `Authorization: Bearer <jwt>` en los endpoints protegidos.
 | Invitaciones | `GET|POST /invitations`, `DELETE /invitations/{id}`, `POST /invitations/accept` |
 
 Las respuestas JSON siguen una estructura consistente y la API aplica controles de rol y validacion del lado del servidor. Para probarla, importe la URL base en Postman, Insomnia o en la aplicacion movil.
+
+La especificación para clientes móviles y herramientas compatibles con Swagger/OpenAPI está disponible en [docs/openapi.yaml](docs/openapi.yaml). Puede importarse directamente en Postman, Insomnia o Swagger Editor.
 
 ## Calidad y verificaciones
 

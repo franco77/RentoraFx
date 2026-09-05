@@ -21,6 +21,8 @@ class FinancialReportController extends Controller
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'property_id' => ['nullable', 'uuid'],
+            'expense_category' => ['nullable', 'string', 'max:60'],
+            'supplier_id' => ['nullable', 'uuid'],
         ]);
         $payments = $this->paymentsQuery($request);
         $expenses = $this->expensesQuery($request);
@@ -36,6 +38,12 @@ class FinancialReportController extends Controller
         if ($data['property_id'] ?? null) {
             $payments->whereHas('invoice.lease', fn (Builder $query) => $query->where('property_id', $data['property_id']));
             $expenses->where('property_id', $data['property_id']);
+        }
+        if ($data['expense_category'] ?? null) {
+            $expenses->where('category', $data['expense_category']);
+        }
+        if ($data['supplier_id'] ?? null) {
+            $expenses->where('supplier_id', $data['supplier_id']);
         }
 
         $paymentRows = $payments->orderBy('paid_at')->get();
@@ -58,6 +66,9 @@ class FinancialReportController extends Controller
             $write(['Generado', now()->toIso8601String()]);
             $write(['Desde', $data['from'] ?? 'Histórico']);
             $write(['Hasta', $data['to'] ?? 'Actualidad']);
+            if ($data['property_id'] ?? null) $write(['Propiedad', $data['property_id']]);
+            if ($data['expense_category'] ?? null) $write(['Categoría de gasto', $data['expense_category']]);
+            if ($data['supplier_id'] ?? null) $write(['Proveedor', $data['supplier_id']]);
             $write([]);
             $write(['Concepto', 'Importe (centavos)', 'Moneda']);
             $write(['Ingresos cobrados', $income, $currency]);
@@ -71,16 +82,16 @@ class FinancialReportController extends Controller
             }
             $write([]);
             $write(['Movimientos']);
-            $write(['Tipo', 'Fecha', 'Código propiedad', 'Propiedad', 'Documento', 'Categoría / método', 'Concepto', 'Importe (centavos)', 'Moneda']);
+            $write(['Tipo', 'Fecha', 'Código propiedad', 'Propiedad', 'Documento', 'Categoría / método', 'Proveedor', 'Concepto', 'Importe (centavos)', 'Moneda']);
             foreach ($paymentRows as $payment) {
                 $property = $payment->invoice?->lease?->property;
                 if ($property === null) {
                     continue;
                 }
-                $write(['Ingreso', $payment->paid_at?->toDateString(), $property->code, $property->name, $payment->invoice->code, $payment->method, 'Pago confirmado', $payment->amount_minor, $payment->currency]);
+                $write(['Ingreso', $payment->paid_at?->toDateString(), $property->code, $property->name, $payment->invoice->code, $payment->method, '', 'Pago confirmado', $payment->amount_minor, $payment->currency]);
             }
             foreach ($expenseRows as $expense) {
-                $write(['Gasto', $expense->incurred_at?->toDateString(), $expense->property->code, $expense->property->name, '', $expense->category, $expense->description, $expense->amount_minor, $expense->currency]);
+                $write(['Gasto', $expense->incurred_at?->toDateString(), $expense->property->code, $expense->property->name, '', $expense->category, $expense->vendor, $expense->description, $expense->amount_minor, $expense->currency]);
             }
             fclose($stream);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -106,7 +117,7 @@ class FinancialReportController extends Controller
         $user = $request->user();
         $query = Expense::query()
             ->where('organization_id', $user->organization_id)
-            ->with('property');
+            ->with(['property', 'supplier:id,name']);
 
         if ($user->role === 'owner') {
             $query->whereHas('property', fn (Builder $builder) => $builder->where('owner_id', $user->id));

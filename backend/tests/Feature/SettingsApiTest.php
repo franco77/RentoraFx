@@ -105,4 +105,64 @@ class SettingsApiTest extends TestCase
                 'settings.notifications.overdue_notice_days',
             ]);
     }
+
+    public function test_gateway_credentials_are_encrypted_and_never_returned_to_the_client(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR',
+            'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
+        ]);
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id, 'role' => 'admin',
+            'password' => 'ValidPassword!123',
+        ]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'ValidPassword!123',
+        ])->assertOk()->json('access_token');
+        $payload = [
+            'organization' => ['name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR', 'timezone' => 'Europe/Madrid'],
+            'settings' => ['payments' => [
+                'methods' => ['card'], 'automatic_payments' => false, 'due_reminders' => true,
+                'gateways' => ['stripe' => [
+                    'enabled' => true, 'publishable_key' => 'pk_test_example', 'secret_key' => 'sk_test_private', 'webhook_secret' => 'whsec_private',
+                ]],
+            ]],
+        ];
+
+        $this->withToken($token)->putJson('/api/v1/settings', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.settings.payments.gateways.stripe.enabled', true)
+            ->assertJsonPath('data.settings.payments.gateways.stripe.secret_key_configured', true)
+            ->assertJsonPath('data.settings.payments.gateways.stripe.webhook_secret_configured', true)
+            ->assertJsonMissingPath('data.settings.payments.gateways.stripe.secret_key');
+
+        $stored = \App\Models\SystemSetting::query()->where('organization_id', $organization->id)->where('key', 'payments')->value('value');
+        $this->assertNotSame('sk_test_private', $stored['gateways']['stripe']['secret_key']);
+    }
+
+    public function test_gateway_cannot_be_activated_without_required_credentials(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR',
+            'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
+        ]);
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id, 'role' => 'admin',
+            'password' => 'ValidPassword!123',
+        ]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'ValidPassword!123',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($token)->putJson('/api/v1/settings', [
+            'organization' => ['name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR', 'timezone' => 'Europe/Madrid'],
+            'settings' => ['payments' => [
+                'methods' => ['card'], 'automatic_payments' => false, 'due_reminders' => true,
+                'gateways' => ['mercado_pago' => ['enabled' => true]],
+            ]],
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'settings.payments.gateways.mercado_pago.public_key',
+            'settings.payments.gateways.mercado_pago.access_token',
+        ]);
+    }
 }

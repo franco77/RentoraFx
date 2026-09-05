@@ -14,9 +14,11 @@ import {
   ApiError,
   ApiContract,
   ApiAuditLog,
+  AccountProfilePayload,
   ApiCalendarEvent,
   ApiDocument,
   ApiExpense,
+  ApiSupplier,
   ApiNotification,
   ApiTicket,
   AuthSession,
@@ -30,8 +32,10 @@ import {
   ContractPayload,
   CalendarEventPayload,
   ExpensePayload,
+  SupplierPayload,
   FinancialReportFilters,
   PaymentPayload,
+  CheckoutSession,
   TicketPayload,
   TicketUpdatePayload,
   TenantSelfProfilePayload,
@@ -40,7 +44,9 @@ import {
   activateRenewal,
   createRenewalDraft,
   createPayment,
+  createPaymentCheckout,
   createExpense,
+  createSupplier,
   createTicket,
   createContract,
   createCalendarEvent,
@@ -55,6 +61,7 @@ import {
   getDocuments,
   getSettings,
   getExpenses,
+  getSuppliers,
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -73,19 +80,26 @@ import {
   uploadDocument,
   updateProperty,
   updateExpense,
+  updateSupplier,
   updateContract,
   updateCalendarEvent,
   updateTenant,
   updateTicket,
   updateMyProfile,
+  updateMyAccount,
   changePassword,
   createInvitation,
   getInvitations,
   deleteInvitation,
   ApiInvitation,
+  ApiKey,
   createTicketMessage,
   deleteExpense,
+  deleteSupplier,
   deleteCalendarEvent,
+  getApiKeys,
+  createApiKey,
+  deleteApiKey,
 } from "./api";
 
 const STORAGE_KEY = "rentora_session";
@@ -99,10 +113,13 @@ export default function RentoraApp() {
   const [tickets, setTickets] = useState<ApiTicket[] | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<ApiCalendarEvent[] | null>(null);
   const [expenses, setExpenses] = useState<ApiExpense[] | null>(null);
+  const [suppliers, setSuppliers] = useState<ApiSupplier[] | null>(null);
   const [auditLogs, setAuditLogs] = useState<ApiAuditLog[] | null>(null);
   const [notifications, setNotifications] = useState<ApiNotification[] | null>(null);
   const [invitations, setInvitations] = useState<ApiInvitation[] | null>(null);
+  const [apiKeys, setApiKeys] = useState<ApiKey[] | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
   const [booting, setBooting] = useState(true);
 
@@ -111,7 +128,7 @@ export default function RentoraApp() {
     const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const from = dateKey(new Date(now.getFullYear(), now.getMonth(), 1));
     const to = dateKey(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-    const [properties, tenants, contracts, documents, tickets, expenses, dashboard, settings, audits, notifications, calendar] =
+    const [properties, tenants, contracts, documents, tickets, expenses, suppliers, dashboard, settings, audits, notifications, calendar, apiKeys] =
       await Promise.allSettled([
         getProperties(token),
         getTenants(token),
@@ -119,11 +136,13 @@ export default function RentoraApp() {
         getDocuments(token),
         getTickets(token),
         getExpenses(token),
+        getSuppliers(token),
         getDashboard(token),
         getSettings(token),
         getAuditLogs(token),
         getNotifications(token),
         getCalendarEvents(token, { from, to }),
+        getApiKeys(token),
       ]);
     setProperties(properties.status === "fulfilled" ? properties.value.data : []);
     setTenants(tenants.status === "fulfilled" ? tenants.value.data : []);
@@ -131,11 +150,14 @@ export default function RentoraApp() {
     setDocuments(documents.status === "fulfilled" ? documents.value.data : []);
     setTickets(tickets.status === "fulfilled" ? tickets.value.data : []);
     setExpenses(expenses.status === "fulfilled" ? expenses.value.data : []);
+    setSuppliers(suppliers.status === "fulfilled" ? suppliers.value.data : []);
     setSummary(dashboard.status === "fulfilled" ? dashboard.value.data : null);
+    setDashboardError(dashboard.status === "fulfilled" ? null : "No se pudo actualizar el resumen del dashboard. Inténtalo de nuevo en unos segundos.");
     setGlobalSettings(settings.status === "fulfilled" ? settings.value.data.settings : {});
     setAuditLogs(audits.status === "fulfilled" ? audits.value.data : []);
     setNotifications(notifications.status === "fulfilled" ? notifications.value.data : []);
     setCalendarEvents(calendar.status === "fulfilled" ? calendar.value.data : []);
+    setApiKeys(apiKeys.status === "fulfilled" ? apiKeys.value.data : []);
   }, []);
 
   const persist = (next: AuthSession | null) => {
@@ -286,6 +308,10 @@ export default function RentoraApp() {
     await loadPortfolio(session.access_token);
   };
 
+  const handleCreatePaymentCheckout = async (invoiceId: string, gateway: "stripe" | "mercado_pago"): Promise<CheckoutSession> => {
+    return (await createPaymentCheckout(session.access_token, { invoice_id: invoiceId, gateway })).data;
+  };
+
   const handleSaveSettings = async (payload: SettingsPayload) => {
     const result = await saveSettings(session.access_token, payload);
     persist({
@@ -312,6 +338,21 @@ export default function RentoraApp() {
 
   const handleDeleteExpense = async (expenseId: string) => {
     await deleteExpense(session.access_token, expenseId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleCreateSupplier = async (payload: SupplierPayload) => {
+    await createSupplier(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleUpdateSupplier = async (supplierId: string, payload: SupplierPayload) => {
+    await updateSupplier(session.access_token, supplierId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleDeleteSupplier = async (supplierId: string) => {
+    await deleteSupplier(session.access_token, supplierId);
     await loadPortfolio(session.access_token);
   };
 
@@ -366,12 +407,28 @@ export default function RentoraApp() {
     persist({ ...session, user: result.data });
   };
 
+  const handleUpdateMyAccount = async (payload: AccountProfilePayload) => {
+    const result = await updateMyAccount(session.access_token, payload);
+    persist({ ...session, user: result.data });
+  };
+
   const handleChangePassword = async (payload: { current_password: string; password: string; password_confirmation: string }) => {
     await changePassword(session.access_token, payload);
   };
   const handleCreateInvitation = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => createInvitation(session.access_token, payload);
   const handleLoadInvitations = async () => { const result = await getInvitations(session.access_token); setInvitations(result.data); };
   const handleRevokeInvitation = async (id: string) => { await deleteInvitation(session.access_token, id); await handleLoadInvitations(); };
+  const handleCreateApiKey = async (payload: { name: string; scope: "read" | "read_write" }) => {
+    const result = await createApiKey(session.access_token, payload);
+    const keys = await getApiKeys(session.access_token);
+    setApiKeys(keys.data);
+    return result;
+  };
+  const handleRevokeApiKey = async (id: string) => {
+    await deleteApiKey(session.access_token, id);
+    const keys = await getApiKeys(session.access_token);
+    setApiKeys(keys.data);
+  };
 
   const handleMarkNotificationRead = async (notificationId: string) => {
     const result = await markNotificationRead(session.access_token, notificationId);
@@ -399,9 +456,11 @@ export default function RentoraApp() {
       tickets={tickets}
       calendarEvents={calendarEvents}
       expenses={expenses}
+      suppliers={suppliers}
       auditLogs={auditLogs}
       notifications={notifications}
       summary={summary}
+      dashboardError={dashboardError}
       globalSettings={globalSettings}
       onCreateProperty={handleCreateProperty}
       onUpdateProperty={handleUpdateProperty}
@@ -420,10 +479,14 @@ export default function RentoraApp() {
       onDeleteDocument={handleDeleteDocument}
       onDownloadDocument={handleDownloadDocument}
       onCreatePayment={handleCreatePayment}
+      onCreatePaymentCheckout={handleCreatePaymentCheckout}
       onSaveSettings={handleSaveSettings}
       onCreateExpense={handleCreateExpense}
       onUpdateExpense={handleUpdateExpense}
       onDeleteExpense={handleDeleteExpense}
+      onCreateSupplier={handleCreateSupplier}
+      onUpdateSupplier={handleUpdateSupplier}
+      onDeleteSupplier={handleDeleteSupplier}
       onCreateTicket={handleCreateTicket}
       onUpdateTicket={handleUpdateTicket}
       onUploadTicketEvidence={handleUploadTicketEvidence}
@@ -437,11 +500,15 @@ export default function RentoraApp() {
       onDeleteCalendarEvent={handleDeleteCalendarEvent}
       onLoadCalendarEvents={handleLoadCalendarEvents}
       onUpdateMyProfile={handleUpdateMyProfile}
+      onUpdateMyAccount={handleUpdateMyAccount}
       onChangePassword={handleChangePassword}
       onCreateInvitation={handleCreateInvitation}
       invitations={invitations}
       onLoadInvitations={handleLoadInvitations}
       onRevokeInvitation={handleRevokeInvitation}
+      apiKeys={apiKeys}
+      onCreateApiKey={handleCreateApiKey}
+      onRevokeApiKey={handleRevokeApiKey}
       onLogout={() => persist(null)}
     />
   );

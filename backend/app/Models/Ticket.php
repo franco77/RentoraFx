@@ -23,6 +23,11 @@ class Ticket extends BaseModel
         return $this->belongsTo(User::class, 'assigned_to');
     }
 
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(TicketMessage::class);

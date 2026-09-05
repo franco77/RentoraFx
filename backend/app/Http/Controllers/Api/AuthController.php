@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -81,7 +82,7 @@ class AuthController extends Controller
     public function updateMyProfile(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->role === 'tenant', 403, 'Esta acción solo está disponible para inquilinos.');
+        abort_unless($user->role === 'tenant', 403, 'Este perfil solo está disponible para inquilinos.');
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -104,6 +105,26 @@ class AuthController extends Controller
             ]);
             $this->auditProfileUpdate($request, $user, $before);
         });
+
+        return response()->json(['data' => $this->userPayload($user->fresh()->load(['organization', 'tenantProfile']))]);
+    }
+
+    public function updateMyAccount(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_if($user->role === 'tenant', 403, 'Usa el perfil de inquilino para actualizar tus datos.');
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:160'],
+            'email' => ['required', 'email', 'max:160', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:50'],
+        ]);
+        $before = $user->only(['name', 'email', 'phone']);
+        $user->update([
+            'name' => $data['name'],
+            'email' => mb_strtolower($data['email']),
+            'phone' => $data['phone'] ?? null,
+        ]);
+        $this->auditAccountProfileUpdate($request, $user, $before);
 
         return response()->json(['data' => $this->userPayload($user->fresh()->load(['organization', 'tenantProfile']))]);
     }
@@ -183,6 +204,24 @@ class AuthController extends Controller
                 'phone' => $user->phone,
                 'profile' => $user->tenantProfile?->only(['preferred_channel', 'emergency_contact']),
             ]),
+            'correlation_id' => (string) Str::uuid(),
+            'created_at' => now(),
+        ]);
+    }
+
+    private function auditAccountProfileUpdate(Request $request, User $user, array $before): void
+    {
+        DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $user->organization_id,
+            'actor_id' => $user->id,
+            'action' => 'auth.profile_updated',
+            'entity_type' => 'user',
+            'entity_id' => $user->id,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'before_data' => json_encode($before),
+            'after_data' => json_encode($user->only(['name', 'email', 'phone'])),
             'correlation_id' => (string) Str::uuid(),
             'created_at' => now(),
         ]);

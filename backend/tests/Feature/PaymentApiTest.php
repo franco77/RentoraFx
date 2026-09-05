@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Organization;
 use App\Models\Property;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -64,6 +65,26 @@ class PaymentApiTest extends TestCase
             ->assertJsonPath('message', 'El importe supera el saldo pendiente del recibo.');
 
         $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_payment_method_must_be_enabled_in_organization_settings(): void
+    {
+        [$organization, $owner, $invoice] = $this->setupInvoice();
+        SystemSetting::create([
+            'organization_id' => $organization->id,
+            'key' => 'payments',
+            'value' => ['methods' => ['bank_transfer'], 'automatic_payments' => false, 'due_reminders' => true],
+        ]);
+        $token = $this->token($organization, $owner);
+
+        $this->withToken($token)->postJson('/api/v1/payments', [
+            'invoice_id' => $invoice->id, 'amount_minor' => 1000, 'method' => 'card',
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'El método de pago seleccionado no está habilitado en la configuración de la organización.');
+
+        $this->withToken($token)->postJson('/api/v1/payments', [
+            'invoice_id' => $invoice->id, 'amount_minor' => 1000, 'method' => 'bank_transfer',
+        ])->assertCreated();
     }
 
     private function setupInvoice(): array

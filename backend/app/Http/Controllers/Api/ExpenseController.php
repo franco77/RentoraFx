@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\Property;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,7 @@ class ExpenseController extends Controller
             'per_page' => ['nullable', 'integer', 'between:1,100'],
         ]);
 
-        $query = $this->visibleQuery($request->user())->with('property:id,name,code');
+        $query = $this->visibleQuery($request->user())->with(['property:id,name,code', 'supplier:id,name,phone,email']);
         $query->when($request->property_id, fn (Builder $query, string $propertyId) => $query->where('property_id', $propertyId));
         $query->when($request->category, fn (Builder $query, string $category) => $query->where('category', $category));
         $query->when($request->from, fn (Builder $query, string $from) => $query->whereDate('incurred_at', '>=', $from));
@@ -52,6 +53,7 @@ class ExpenseController extends Controller
         $data['organization_id'] = $request->user()->organization_id;
         $data['currency'] = $data['currency'] ?? $request->user()->organization->currency;
 
+        $this->assignSupplier($request->user(), $data);
         $expense = DB::transaction(function () use ($request, $data) {
             $expense = Expense::create($data);
             $this->audit($request, 'expense.created', $expense, null, $expense->toArray());
@@ -59,7 +61,7 @@ class ExpenseController extends Controller
             return $expense;
         });
 
-        return response()->json(['data' => $this->payload($expense->load('property:id,name,code'))], 201);
+        return response()->json(['data' => $this->payload($expense->load(['property:id,name,code', 'supplier:id,name,phone,email']))], 201);
     }
 
     public function update(Request $request, string $expense): JsonResponse
@@ -69,13 +71,14 @@ class ExpenseController extends Controller
         $before = $record->toArray();
         $data = $this->validated($request);
         $this->visiblePropertyQuery($request->user())->findOrFail($data['property_id']);
+        $this->assignSupplier($request->user(), $data);
 
         DB::transaction(function () use ($request, $record, $before, $data) {
             $record->update($data);
             $this->audit($request, 'expense.updated', $record, $before, $record->fresh()->toArray());
         });
 
-        return response()->json(['data' => $this->payload($record->fresh()->load('property:id,name,code'))]);
+        return response()->json(['data' => $this->payload($record->fresh()->load(['property:id,name,code', 'supplier:id,name,phone,email']))]);
     }
 
     public function destroy(Request $request, string $expense): JsonResponse
@@ -123,6 +126,7 @@ class ExpenseController extends Controller
             'currency' => ['nullable', 'string', 'size:3'],
             'incurred_at' => ['required', 'date'],
             'vendor' => ['nullable', 'string', 'max:160'],
+            'supplier_id' => ['nullable', 'uuid'],
             'document_key' => ['nullable', 'string', 'max:2000'],
             'deductible' => ['nullable', 'boolean'],
         ]);
@@ -142,10 +146,23 @@ class ExpenseController extends Controller
             'document_key' => $expense->document_key,
             'deductible' => $expense->deductible,
             'ticket_id' => $expense->ticket_id,
+            'supplier' => $expense->supplier ? [
+                'id' => $expense->supplier->id,
+                'name' => $expense->supplier->name,
+                'phone' => $expense->supplier->phone,
+                'email' => $expense->supplier->email,
+            ] : null,
             'property' => $expense->property,
             'created_at' => $expense->created_at,
             'updated_at' => $expense->updated_at,
         ];
+    }
+
+    private function assignSupplier(User $user, array &$data): void
+    {
+        if (empty($data['supplier_id'])) return;
+        $supplier = Supplier::query()->where('organization_id', $user->organization_id)->findOrFail($data['supplier_id']);
+        $data['vendor'] = $supplier->name;
     }
 
     private function mapPaginator(LengthAwarePaginator $paginator): array

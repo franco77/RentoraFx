@@ -48,24 +48,31 @@ import TenantFormModal from "./TenantFormModal";
 import ContractFormModal from "./ContractFormModal";
 import PaymentFormModal from "./PaymentFormModal";
 import ExpenseFormModal from "./ExpenseFormModal";
+import SupplierFormModal from "./SupplierFormModal";
 import TicketFormModal from "./TicketFormModal";
 import TicketDetailModal from "./TicketDetailModal";
 import TenantSelfProfileModal from "./TenantSelfProfileModal";
 import ChangePasswordModal from "./ChangePasswordModal";
+import AccountProfileModal from "./AccountProfileModal";
+import AccessFormModal from "./AccessFormModal";
 import CalendarEventModal from "./CalendarEventModal";
 import type {
   ApiAuditLog,
   ApiContract,
   ApiDocument,
   ApiExpense,
+  ApiSupplier,
   ApiNotification,
   ApiProperty,
   ApiTenant,
   ApiTicket,
   ApiInvitation,
+  ApiKey,
+  AccountProfilePayload,
   ApiCalendarEvent,
   CalendarEventPayload,
   PaymentPayload,
+  CheckoutSession,
   TicketPayload,
   TicketUpdatePayload,
   TenantSelfProfilePayload,
@@ -75,6 +82,7 @@ import type {
   ContractPayload,
   DocumentPayload,
   ExpensePayload,
+  SupplierPayload,
   FinancialReportFilters,
   GlobalSettings,
   SettingsPayload,
@@ -88,6 +96,7 @@ type PageKey =
   | "contratos"
   | "documentos"
   | "pagos"
+  | "proveedores"
   | "tickets"
   | "calendario"
   | "reportes"
@@ -102,9 +111,11 @@ type RentalDashboardProps = {
   tickets: ApiTicket[] | null;
   calendarEvents: ApiCalendarEvent[] | null;
   expenses: ApiExpense[] | null;
+  suppliers: ApiSupplier[] | null;
   auditLogs: ApiAuditLog[] | null;
   notifications: ApiNotification[] | null;
   summary: DashboardSummary | null;
+  dashboardError: string | null;
   globalSettings: GlobalSettings;
   onCreateProperty: (payload: PropertyPayload) => Promise<void>;
   onUpdateProperty: (
@@ -129,6 +140,7 @@ type RentalDashboardProps = {
   onDeleteDocument: (documentId: string) => Promise<void>;
   onDownloadDocument: (document: ApiDocument) => Promise<void>;
   onCreatePayment: (payload: PaymentPayload) => Promise<void>;
+  onCreatePaymentCheckout: (invoiceId: string, gateway: "stripe" | "mercado_pago") => Promise<CheckoutSession>;
   onSaveSettings: (payload: SettingsPayload) => Promise<void>;
   onCreateExpense: (payload: ExpensePayload) => Promise<void>;
   onUpdateExpense: (
@@ -136,6 +148,9 @@ type RentalDashboardProps = {
     payload: ExpensePayload,
   ) => Promise<void>;
   onDeleteExpense: (expenseId: string) => Promise<void>;
+  onCreateSupplier: (payload: SupplierPayload) => Promise<void>;
+  onUpdateSupplier: (supplierId: string, payload: SupplierPayload) => Promise<void>;
+  onDeleteSupplier: (supplierId: string) => Promise<void>;
   onCreateTicket: (payload: TicketPayload) => Promise<void>;
   onUpdateTicket: (
     ticketId: string,
@@ -153,11 +168,15 @@ type RentalDashboardProps = {
   onDeleteCalendarEvent: (eventId: string) => Promise<void>;
   onLoadCalendarEvents: (range: { from: string; to: string }) => Promise<void>;
   onUpdateMyProfile: (payload: TenantSelfProfilePayload) => Promise<void>;
+  onUpdateMyAccount: (payload: AccountProfilePayload) => Promise<void>;
   onChangePassword: (payload: { current_password: string; password: string; password_confirmation: string }) => Promise<void>;
   onCreateInvitation: (payload: { name: string; email: string; role: "owner" | "tenant" }) => Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }>;
   invitations: ApiInvitation[] | null;
   onLoadInvitations: () => Promise<void>;
   onRevokeInvitation: (id: string) => Promise<void>;
+  apiKeys: ApiKey[] | null;
+  onCreateApiKey: (payload: { name: string; scope: "read" | "read_write" }) => Promise<{ data: ApiKey & { token: string } }>;
+  onRevokeApiKey: (id: string) => Promise<void>;
   onMarkNotificationRead: (notificationId: string) => Promise<void>;
   onMarkAllNotificationsRead: () => Promise<void>;
   onExportFinancialReport: (filters?: FinancialReportFilters) => Promise<void>;
@@ -175,6 +194,7 @@ const navigation: {
   { key: "contratos", label: "Contratos", icon: FileSignature },
   { key: "documentos", label: "Documentos", icon: FileText },
   { key: "pagos", label: "Cobros y pagos", icon: WalletCards },
+  { key: "proveedores", label: "Proveedores", icon: Wrench },
   { key: "tickets", label: "Mantenimiento", icon: Wrench },
   { key: "calendario", label: "Calendario", icon: CalendarDays },
   { key: "reportes", label: "Reportes", icon: BarChart3 },
@@ -219,6 +239,12 @@ const pageTitles: Record<
     title: "Cobros y pagos",
     description: "Controla recibos, vencimientos y conciliación de pagos.",
     action: "Registrar pago",
+  },
+  proveedores: {
+    eyebrow: "Red de servicios",
+    title: "Proveedores",
+    description: "Contactos, especialidades y datos fiscales para gastos e incidencias.",
+    action: "Nuevo proveedor",
   },
   tickets: {
     eyebrow: "Atención",
@@ -371,9 +397,11 @@ function Kpi({
 function DashboardView({
   go,
   summary,
+  error,
 }: {
   go: (page: PageKey) => void;
   summary: DashboardSummary | null;
+  error: string | null;
 }) {
   const occupancy = summary?.properties.total
     ? (summary.properties.rented / summary.properties.total) * 100
@@ -387,6 +415,7 @@ function DashboardView({
   const availableShare = summary?.properties.total ? (summary.properties.available / summary.properties.total) * 100 : 0;
   return (
     <>
+      {error && <div className="dashboard-error"><AlertTriangle size={17} /> {error}</div>}
       <section className="portfolio-hero">
         <div>
           <span>RESUMEN DE CARTERA</span>
@@ -504,7 +533,7 @@ function DashboardView({
               </div>
               <span className="toolbar-caption">Datos en tiempo real</span>
             </div>
-            {summary === null ? <div className="dashboard-empty"><LoaderCircle className="spin" size={16} /> Cargando alertas…</div> : summary.alerts.length === 0 ? <div className="dashboard-empty"><Check size={16} /> No hay alertas que requieran atención.</div> : summary.alerts.map((alert) => <button className="attention-row" key={alert.id} onClick={() => go(alert.target)}>
+            {summary === null ? <div className="dashboard-empty">{error ? <><AlertTriangle size={16} /> No fue posible cargar las alertas.</> : <><LoaderCircle className="spin" size={16} /> Cargando alertas…</>}</div> : summary.alerts.length === 0 ? <div className="dashboard-empty"><Check size={16} /> No hay alertas que requieran atención.</div> : summary.alerts.map((alert) => <button className="attention-row" key={alert.id} onClick={() => go(alert.target)}>
               <span className={`attention-icon ${alert.severity === "danger" ? "red" : alert.severity === "warning" ? "amber" : "blue"}`}>
                 {alert.type === "overdue_payment" ? <AlertTriangle size={16} /> : alert.type === "lease_expiry" ? <Clock3 size={16} /> : <Wrench size={16} />}
               </span>
@@ -527,7 +556,7 @@ function DashboardView({
                 Ver movimientos
               </button>
             </div>
-            {summary === null ? <div className="dashboard-empty"><LoaderCircle className="spin" size={16} /> Cargando actividad…</div> : summary.activity.length === 0 ? <div className="dashboard-empty"><ReceiptText size={16} /> Aún no hay movimientos ni incidencias registradas.</div> : summary.activity.map((activity) => <button className="activity-row" key={activity.id} onClick={() => go(activity.target)}>
+            {summary === null ? <div className="dashboard-empty">{error ? <><AlertTriangle size={16} /> No fue posible cargar la actividad.</> : <><LoaderCircle className="spin" size={16} /> Cargando actividad…</>}</div> : summary.activity.length === 0 ? <div className="dashboard-empty"><ReceiptText size={16} /> Aún no hay movimientos ni incidencias registradas.</div> : summary.activity.map((activity) => <button className="activity-row" key={activity.id} onClick={() => go(activity.target)}>
               <span className={`activity-icon ${activity.type === "income" ? "income" : activity.type === "expense" ? "expense" : "ticket"}`}>
                 {activity.type === "income" ? <TrendingUp size={16} /> : activity.type === "expense" ? <TrendingDown size={16} /> : <Wrench size={16} />}
               </span>
@@ -1447,6 +1476,7 @@ function DocumentsView({
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const form = event.currentTarget;
     if (!file || !leaseId) {
       setError("Selecciona un contrato y un archivo.");
       return;
@@ -1457,7 +1487,7 @@ function DocumentsView({
       await onUpload({ file, type, lease_id: leaseId });
       setFile(null);
       setType("contract");
-      event.currentTarget.reset();
+      form.reset();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No se pudo subir el documento.");
     } finally {
@@ -1570,12 +1600,20 @@ function DocumentsView({
 function PaymentsView({
   contracts,
   currency,
+  isTenant,
+  onlineGateways,
+  onCheckout,
 }: {
   contracts: ApiContract[] | null;
   currency: string;
+  isTenant: boolean;
+  onlineGateways: Array<"stripe" | "mercado_pago">;
+  onCheckout: (invoiceId: string, gateway: "stripe" | "mercado_pago") => Promise<CheckoutSession>;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
+  const [checkingOut, setCheckingOut] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState("");
   const rows = (contracts ?? []).flatMap((contract) =>
     contract.invoices.map((invoice) => ({ ...invoice, contract })),
   );
@@ -1636,6 +1674,18 @@ function PaymentsView({
     link.click();
     URL.revokeObjectURL(link.href);
   };
+  const startCheckout = async (invoiceId: string, gateway: "stripe" | "mercado_pago") => {
+    setCheckingOut(`${invoiceId}:${gateway}`);
+    setCheckoutError("");
+    try {
+      const checkout = await onCheckout(invoiceId, gateway);
+      window.location.assign(checkout.checkout_url);
+    } catch (caught) {
+      setCheckoutError(caught instanceof Error ? caught.message : "No se pudo iniciar el pago en línea.");
+    } finally {
+      setCheckingOut(null);
+    }
+  };
 
   return (
     <>
@@ -1664,6 +1714,7 @@ function PaymentsView({
         </div>
       </section>
       <article className="content-card table-card">
+        {checkoutError && <div className="alert alert-danger m-3 mb-0" role="alert">{checkoutError}</div>}
         <div className="module-toolbar">
           <div className="module-tabs">
             {[
@@ -1707,7 +1758,14 @@ function PaymentsView({
                     <Status value={statusLabel(invoice.status)} />
                   </td>
                   <td>
-                    <button className="icon-action" onClick={() => downloadReceipt(invoice)} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}><Download size={16} /></button>
+                    <div className="row-actions justify-content-end">
+                      {isTenant && invoice.balance_minor > 0 && onlineGateways.map((gateway) => (
+                        <button key={gateway} className="icon-action" onClick={() => void startCheckout(invoice.id, gateway)} disabled={checkingOut !== null} title={`Pagar con ${gateway === "stripe" ? "Stripe" : "Mercado Pago"}`} aria-label={`Pagar el recibo ${invoice.code} con ${gateway === "stripe" ? "Stripe" : "Mercado Pago"}`}>
+                          {checkingOut === `${invoice.id}:${gateway}` ? <LoaderCircle className="spin" size={16} /> : <CircleDollarSign size={16} />}
+                        </button>
+                      ))}
+                      <button className="icon-action" onClick={() => downloadReceipt(invoice)} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}><Download size={16} /></button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1789,6 +1847,57 @@ function ExpensesView({
         </table>
       </div>
       <div className="table-foot"><span>Mostrando {filtered.length} de {rows.length} gastos</span></div>
+    </article>
+  );
+}
+
+function SuppliersView({
+  data,
+  onEdit,
+  onDelete,
+}: {
+  data: ApiSupplier[] | null;
+  onEdit: (supplier: ApiSupplier) => void;
+  onDelete: (supplier: ApiSupplier) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const rows = data ?? [];
+  const term = search.trim().toLocaleLowerCase("es");
+  const filtered = rows.filter((supplier) => term === "" || [supplier.name, supplier.category ?? "", supplier.contact_name ?? "", supplier.email ?? "", supplier.phone ?? ""]
+    .some((value) => value.toLocaleLowerCase("es").includes(term)));
+  const remove = async (supplier: ApiSupplier) => {
+    if (!window.confirm(`¿Eliminar el proveedor “${supplier.name}”? Los gastos anteriores conservarán su nombre.`)) return;
+    setDeletingId(supplier.id);
+    try { await onDelete(supplier); } finally { setDeletingId(null); }
+  };
+
+  return (
+    <article className="content-card table-card expenses-card">
+      <div className="section-head">
+        <div><span>DIRECTORIO DE SERVICIOS</span><h3>Proveedores registrados</h3></div>
+        <strong className="expense-total">{data ? rows.filter((supplier) => supplier.active).length : "—"} activos</strong>
+      </div>
+      <div className="module-toolbar">
+        <p className="toolbar-caption">Úsalos al registrar gastos y asignar mantenimiento.</p>
+        <div className="toolbar-actions"><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar proveedor..." /></label></div>
+      </div>
+      <div className="table-responsive">
+        <table className="table align-middle">
+          <thead><tr><th>PROVEEDOR</th><th>ESPECIALIDAD</th><th>CONTACTO</th><th>DATOS FISCALES</th><th>ESTADO</th><th /></tr></thead>
+          <tbody>
+            {data === null ? <tr><td colSpan={6}><div className="table-empty"><LoaderCircle className="spin" size={22} /><strong>Cargando proveedores…</strong></div></td></tr> : rows.length === 0 ? <tr><td colSpan={6}><div className="table-empty"><Wrench size={25} /><strong>Aún no hay proveedores registrados</strong><small>Crea tu directorio para agilizar gastos y mantenimientos.</small></div></td></tr> : filtered.length === 0 ? <tr><td colSpan={6}><div className="table-empty compact"><Search size={23} /><strong>No hay resultados para esta búsqueda</strong></div></td></tr> : filtered.map((supplier) => <tr key={supplier.id}>
+              <td><strong className="body-strong">{supplier.name}</strong><small className="d-block">{supplier.email ?? supplier.phone ?? "Sin datos de contacto"}</small></td>
+              <td>{supplier.category ?? "—"}</td>
+              <td><strong className="body-strong">{supplier.contact_name ?? "—"}</strong>{supplier.phone && <small className="d-block">{supplier.phone}</small>}</td>
+              <td>{supplier.tax_id ?? "—"}</td>
+              <td><Status value={supplier.active ? "Activo" : "Inactivo"} /></td>
+              <td><div className="row-actions"><button className="icon-action" onClick={() => onEdit(supplier)} aria-label={`Editar ${supplier.name}`} title="Editar"><Pencil size={15} /></button><button className="icon-action danger" onClick={() => void remove(supplier)} disabled={deletingId === supplier.id} aria-label={`Eliminar ${supplier.name}`} title="Eliminar">{deletingId === supplier.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}</button></div></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-foot"><span>Mostrando {filtered.length} de {rows.length} proveedores</span></div>
     </article>
   );
 }
@@ -1881,12 +1990,14 @@ function ReportsView({
   expenses,
   properties,
   contracts,
+  suppliers,
   onExport,
 }: {
   summary: DashboardSummary | null;
   expenses: ApiExpense[] | null;
   properties: ApiProperty[] | null;
   contracts: ApiContract[] | null;
+  suppliers: ApiSupplier[] | null;
   onExport: (filters?: FinancialReportFilters) => Promise<void>;
 }) {
   const [filters, setFilters] = useState<FinancialReportFilters>({});
@@ -1894,16 +2005,33 @@ function ReportsView({
   const currency = summary?.finance.currency ?? "EUR";
   const income = summary?.finance.income_minor ?? 0;
   const expenseTotal = summary?.finance.expenses_minor ?? 0;
-  const net = income - expenseTotal;
-  const margin = income > 0 ? (net / income) * 100 : 0;
   const periodIsValid = !filters.from || !filters.to || filters.from <= filters.to;
+  const expenseRows = (expenses ?? []).filter((expense) =>
+    (!filters.from || expense.incurred_at.slice(0, 10) >= filters.from)
+    && (!filters.to || expense.incurred_at.slice(0, 10) <= filters.to)
+    && (!filters.property_id || expense.property.id === filters.property_id)
+    && (!filters.expense_category || expense.category === filters.expense_category)
+    && (!filters.supplier_id || expense.supplier?.id === filters.supplier_id),
+  );
+  const paymentRows = (contracts ?? []).flatMap((contract) => contract.invoices.flatMap((invoice) =>
+    (invoice.payments ?? []).filter((payment) => payment.status === "succeeded"
+      && (!filters.from || payment.paid_at.slice(0, 10) >= filters.from)
+      && (!filters.to || payment.paid_at.slice(0, 10) <= filters.to)
+      && (!filters.property_id || contract.property.id === filters.property_id))
+      .map((payment) => ({ propertyId: contract.property.id, payment })),
+  ));
+  const reportIncome = paymentRows.reduce((total, { payment }) => total + payment.amount_minor, 0);
+  const reportExpenses = expenseRows.reduce((total, expense) => total + expense.amount_minor, 0);
+  const hasLoadedReportData = expenses !== null && contracts !== null;
+  const displayedIncome = hasLoadedReportData ? reportIncome : income;
+  const displayedExpenses = hasLoadedReportData ? reportExpenses : expenseTotal;
+  const net = displayedIncome - displayedExpenses;
+  const margin = displayedIncome > 0 ? (net / displayedIncome) * 100 : 0;
+  const categories = [...new Set((expenses ?? []).map((expense) => expense.category))].sort();
   const propertyFinancials = (properties ?? []).map((property) => {
-    const propertyContracts = (contracts ?? []).filter((contract) => contract.property.id === property.id);
-    const propertyIncome = propertyContracts.flatMap((contract) => contract.invoices)
-      .flatMap((invoice) => invoice.payments ?? [])
-      .filter((payment) => payment.status === "succeeded")
-      .reduce((total, payment) => total + payment.amount_minor, 0);
-    const propertyExpenses = (expenses ?? []).filter((expense) => expense.property.id === property.id)
+    const propertyIncome = paymentRows.filter((row) => row.propertyId === property.id)
+      .reduce((total, { payment }) => total + payment.amount_minor, 0);
+    const propertyExpenses = expenseRows.filter((expense) => expense.property.id === property.id)
       .reduce((total, expense) => total + expense.amount_minor, 0);
     const propertyNet = propertyIncome - propertyExpenses;
     const roi = property.acquisition_cost_minor && property.acquisition_cost_minor > 0
@@ -1963,26 +2091,28 @@ function ReportsView({
       <section className="report-highlight">
         <div>
           <span>FLUJO DE CAJA ACTUAL</span>
-          <h2>{summary ? formatMoney(net, currency) : "—"}</h2>
+          <h2>{summary && hasLoadedReportData ? formatMoney(net, currency) : "—"}</h2>
           <p>Ingresos cobrados menos gastos registrados</p>
         </div>
         <div className="report-highlight-metrics">
-          <div><span>Ingresos</span><strong>{summary ? formatMoney(income, currency) : "—"}</strong></div>
-          <div><span>Gastos</span><strong>{summary ? formatMoney(expenseTotal, currency) : "—"}</strong></div>
-          <div><span>Margen</span><strong>{summary ? `${margin.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%` : "—"}</strong></div>
-          <div><span>Movimientos</span><strong>{expenses?.length ?? "—"}</strong></div>
+          <div><span>Ingresos</span><strong>{summary && hasLoadedReportData ? formatMoney(displayedIncome, currency) : "—"}</strong></div>
+          <div><span>Gastos</span><strong>{summary && hasLoadedReportData ? formatMoney(displayedExpenses, currency) : "—"}</strong></div>
+          <div><span>Margen</span><strong>{summary && hasLoadedReportData ? `${margin.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%` : "—"}</strong></div>
+          <div><span>Movimientos</span><strong>{hasLoadedReportData ? paymentRows.length + expenseRows.length : "—"}</strong></div>
         </div>
       </section>
       <section className="report-export-panel">
         <div>
           <span>EXPORTACIÓN FINANCIERA</span>
-          <h3>Personaliza el periodo y la propiedad</h3>
+          <h3>Personaliza el periodo, propiedad y gasto</h3>
           <p>El archivo incluye resumen, flujo por propiedad y detalle de movimientos confirmados.</p>
         </div>
         <div className="report-export-controls">
           <label>Desde<input type="date" value={filters.from ?? ""} onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value || undefined }))} /></label>
           <label>Hasta<input type="date" value={filters.to ?? ""} onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value || undefined }))} /></label>
           <label>Propiedad<select value={filters.property_id ?? ""} onChange={(event) => setFilters((current) => ({ ...current, property_id: event.target.value || undefined }))}><option value="">Todas las propiedades</option>{(properties ?? []).map((property) => <option key={property.id} value={property.id}>{property.code} · {property.name}</option>)}</select></label>
+          <label>Categoría<select value={filters.expense_category ?? ""} onChange={(event) => setFilters((current) => ({ ...current, expense_category: event.target.value || undefined }))}><option value="">Todas las categorías</option>{categories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
+          <label>Proveedor<select value={filters.supplier_id ?? ""} onChange={(event) => setFilters((current) => ({ ...current, supplier_id: event.target.value || undefined }))}><option value="">Todos los proveedores</option>{(suppliers ?? []).map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
           <button type="button" className="btn-save-property" disabled={!periodIsValid || exporting} onClick={() => void exportReport()}><Download size={16} />{exporting ? "Generando…" : "Exportar CSV"}</button>
         </div>
         {!periodIsValid && <p className="report-filter-error">La fecha “Desde” no puede ser posterior a “Hasta”.</p>}
@@ -2024,6 +2154,9 @@ function SettingsView({
   invitations,
   onLoadInvitations,
   onRevokeInvitation,
+  apiKeys,
+  onCreateApiKey,
+  onRevokeApiKey,
 }: {
   organization: AuthUser["organization"];
   settings: GlobalSettings;
@@ -2035,6 +2168,9 @@ function SettingsView({
   invitations: ApiInvitation[] | null;
   onLoadInvitations: () => Promise<void>;
   onRevokeInvitation: (id: string) => Promise<void>;
+  apiKeys?: ApiKey[] | null;
+  onCreateApiKey?: (payload: { name: string; scope: "read" | "read_write" }) => Promise<{ data: ApiKey & { token: string } }>;
+  onRevokeApiKey?: (id: string) => Promise<void>;
 }) {
   const [accent, setAccent] = useState(settings.appearance?.accent ?? "#3874ff");
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.appearance?.logo_data_url ?? null);
@@ -2043,21 +2179,32 @@ function SettingsView({
   const [activeSection, setActiveSection] = useState("settings-general");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [, setInvitationLink] = useState("");
+  const [newApiToken, setNewApiToken] = useState<string | null>(null);
+  const [accessForm, setAccessForm] = useState<"invitation" | "api_key" | null>(null);
+  const listedApiKeys = apiKeys ?? [];
+  const activeApiKeys = listedApiKeys.filter((key) => !key.revoked_at);
   useEffect(() => { if (isAdmin && invitations === null) void onLoadInvitations(); }, [isAdmin, invitations, onLoadInvitations]);
-  const invite = async () => {
-    const name = window.prompt("Nombre de la persona invitada");
-    const email = window.prompt("Email de la persona invitada");
-    const role = window.prompt("Rol: owner o tenant", "tenant");
-    if (!name || !email || (role !== "owner" && role !== "tenant")) return;
+  const invite = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => {
     try {
-      const result = await onCreateInvitation({ name, email, role });
+      const result = await onCreateInvitation(payload);
       if (result.data.email_delivered) notify("Invitación enviada por email.");
       else if (result.data.activation_url) { setInvitationLink(result.data.activation_url); await navigator.clipboard?.writeText(result.data.activation_url); notify("El email falló; se copió el enlace de respaldo."); }
+      setAccessForm(null);
     } catch { notify("No se pudo crear la invitación."); }
   };
   const openSection = (section: string) => {
     setActiveSection(section);
     document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const createApiCredential = async (payload: { name: string; scope: "read" | "read_write" }) => {
+    try {
+      if (!onCreateApiKey) return;
+      const result = await onCreateApiKey(payload);
+      setNewApiToken(result.data.token);
+      await navigator.clipboard?.writeText(result.data.token);
+      notify("Clave API creada y copiada. Guárdala ahora: solo se muestra una vez.");
+      setAccessForm(null);
+    } catch { notify("No se pudo crear la clave API."); }
   };
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -2092,6 +2239,20 @@ function SettingsView({
             methods: paymentMethods,
             automatic_payments: form.has("automatic_payments"),
             due_reminders: form.has("due_reminders"),
+            gateways: {
+              stripe: {
+                enabled: form.has("stripe_enabled"),
+                publishable_key: String(form.get("stripe_publishable_key") ?? "").trim() || undefined,
+                secret_key: String(form.get("stripe_secret_key") ?? "").trim() || undefined,
+                webhook_secret: String(form.get("stripe_webhook_secret") ?? "").trim() || undefined,
+              },
+              mercado_pago: {
+                enabled: form.has("mercado_pago_enabled"),
+                public_key: String(form.get("mercado_pago_public_key") ?? "").trim() || undefined,
+                access_token: String(form.get("mercado_pago_access_token") ?? "").trim() || undefined,
+                webhook_secret: String(form.get("mercado_pago_webhook_secret") ?? "").trim() || undefined,
+              },
+            },
           },
           notifications: {
             email_enabled: form.has("notification_email"),
@@ -2117,8 +2278,8 @@ function SettingsView({
       notify("No se pudo guardar la configuración. Revisa los datos e inténtalo de nuevo.");
     } finally { setSaving(false); }
   };
-  return (
-    <form className="settings-layout" onSubmit={save}>
+  return <>
+    <form id="system-settings-form" className="settings-layout" onSubmit={save}>
       <aside className="settings-nav">
         <button type="button" className={activeSection === "settings-general" ? "active" : ""} onClick={() => openSection("settings-general")}>General</button>
         <button type="button" className={activeSection === "settings-appearance" ? "active" : ""} onClick={() => openSection("settings-appearance")}>Marca y apariencia</button>
@@ -2294,6 +2455,34 @@ function SettingsView({
               <label><input name="due_reminders" type="checkbox" defaultChecked={settings.payments?.due_reminders ?? true} /> Recordatorios de vencimiento</label>
             </fieldset>
           </div>
+          <div className="row g-3 mt-1">
+            <div className="col-lg-6">
+              <fieldset className="h-100">
+                <legend>Stripe</legend>
+                <label><input name="stripe_enabled" type="checkbox" defaultChecked={settings.payments?.gateways?.stripe?.enabled ?? false} /> Activar Stripe para pagos en línea</label>
+                <p className="settings-help mb-3">Requiere que el método Tarjeta esté activo. Las claves privadas se guardan cifradas.</p>
+                <label className="form-label">Clave publicable</label>
+                <input className="form-control mb-2" name="stripe_publishable_key" autoComplete="off" defaultValue={settings.payments?.gateways?.stripe?.publishable_key ?? ""} placeholder="pk_test_… o pk_live_…" />
+                <label className="form-label">Clave secreta</label>
+                <input className="form-control mb-2" name="stripe_secret_key" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.stripe?.secret_key_configured ? "Configurada · escribe una nueva para reemplazarla" : "sk_test_… o sk_live_…"} />
+                <label className="form-label">Secreto del webhook</label>
+                <input className="form-control" name="stripe_webhook_secret" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.stripe?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "whsec_…"} />
+              </fieldset>
+            </div>
+            <div className="col-lg-6">
+              <fieldset className="h-100">
+                <legend>Mercado Pago</legend>
+                <label><input name="mercado_pago_enabled" type="checkbox" defaultChecked={settings.payments?.gateways?.mercado_pago?.enabled ?? false} /> Activar Mercado Pago para pagos en línea</label>
+                <p className="settings-help mb-3">Requiere que el método Tarjeta esté activo. Compatible con cuentas de prueba y producción.</p>
+                <label className="form-label">Public key</label>
+                <input className="form-control mb-2" name="mercado_pago_public_key" autoComplete="off" defaultValue={settings.payments?.gateways?.mercado_pago?.public_key ?? ""} placeholder="TEST-… o APP_USR-…" />
+                <label className="form-label">Access token</label>
+                <input className="form-control mb-2" name="mercado_pago_access_token" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.mercado_pago?.access_token_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "TEST-… o APP_USR-…"} />
+                <label className="form-label">Secreto del webhook</label>
+                <input className="form-control" name="mercado_pago_webhook_secret" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.mercado_pago?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "Secreto de firma"} />
+              </fieldset>
+            </div>
+          </div>
         </article>
         <article className="settings-section" id="settings-notifications">
           <div className="settings-heading"><div><h3>Notificaciones</h3><p>Controla los canales de comunicación y sus límites.</p></div></div>
@@ -2322,7 +2511,10 @@ function SettingsView({
         <article className="settings-section" id="settings-security">
           <div className="settings-heading"><div><h3>Seguridad y auditoría</h3><p>Las acciones relevantes de la organización quedan registradas.</p></div></div>
           <div className="info-banner"><span className="banner-icon"><ShieldCheck size={18} /></span><div><strong>Auditoría activa</strong><p>Se registran cambios de propiedades, contratos, cobros, gastos y configuración.</p></div></div>
-          {isAdmin && <div className="info-banner mt-3"><span className="banner-icon"><UsersRound size={18} /></span><div><strong>Invitar usuarios</strong><p>Crea accesos de propietario o inquilino. El enlace de activación se copiará automáticamente.</p></div><button type="button" className="btn-save-property" onClick={() => void invite()}><Plus size={15} /> Nueva invitación</button></div>}
+          {isAdmin && <div className="info-banner mt-3"><span className="banner-icon"><UsersRound size={18} /></span><div><strong>Invitar usuarios</strong><p>Crea accesos de propietario o inquilino. El enlace de activación se copiará automáticamente.</p></div><button type="button" className="btn-save-property" onClick={() => setAccessForm("invitation")}><Plus size={15} /> Nueva invitación</button></div>}
+          {isAdmin && <div className="info-banner mt-3"><span className="banner-icon"><KeyRound size={18} /></span><div><strong>Claves API</strong><p>Conecta una app o integración externa sin compartir contraseñas. Las claves de lectura no pueden modificar datos.</p></div><button type="button" className="btn-save-property" onClick={() => setAccessForm("api_key")}><Plus size={15} /> Crear clave</button></div>}
+          {isAdmin && newApiToken && <div className="alert alert-warning mt-3 mb-0" role="alert"><strong>Guarda esta clave ahora.</strong> No volverá a mostrarse.<code className="d-block text-break mt-2">{newApiToken}</code></div>}
+          {isAdmin && <div className="audit-log-list api-key-list mb-3">{apiKeys === null ? <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando claves API…</div> : activeApiKeys.length === 0 ? <div className="audit-log-empty">Aún no hay integraciones activas.</div> : activeApiKeys.map((key) => <div className="api-key-row" key={key.id}><span className="api-key-icon"><KeyRound size={16} /></span><div className="api-key-details"><div className="api-key-title"><strong>{key.name}</strong><span className={key.scope === "read" ? "api-key-scope read" : "api-key-scope write"}>{key.scope === "read" ? "Solo lectura" : "Lectura y escritura"}</span></div><div className="api-key-meta"><code title={key.prefix}>{key.prefix}…</code><span aria-hidden="true">·</span><small>{key.last_used_at ? `Último uso ${new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date(key.last_used_at))}` : "Sin uso todavía"}</small></div></div><button type="button" className="btn-revoke-api" onClick={() => { if (onRevokeApiKey) void onRevokeApiKey(key.id); }}>Revocar</button></div>)}</div>}
           <div className="audit-log-head"><strong>Actividad reciente</strong><small>Solo administradores y propietarios pueden consultar este historial.</small></div>
           {isAdmin && <div className="audit-log-list mb-3">{invitations === null ? <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando invitaciones…</div> : invitations.filter((invite) => !invite.accepted_at).length === 0 ? <div className="audit-log-empty">No hay invitaciones pendientes.</div> : invitations.filter((invite) => !invite.accepted_at).map((invite) => <div className="audit-log-row" key={invite.id}><div><strong>{invite.name} · {invite.role === "owner" ? "Propietario" : "Inquilino"}</strong><small>{invite.email} · vence {new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(invite.expires_at))}</small></div><button type="button" className="btn-cancel" onClick={() => void onRevokeInvitation(invite.id)}>Revocar</button></div>)}</div>}
           <div className="audit-log-list">
@@ -2366,7 +2558,11 @@ function SettingsView({
         </div>
       </section>
     </form>
-  );
+    {accessForm && <AccessFormModal mode={accessForm} onClose={() => setAccessForm(null)} onSubmit={async (payload) => {
+      if (accessForm === "invitation") await invite({ name: payload.name, email: payload.email ?? "", role: payload.role ?? "tenant" });
+      else await createApiCredential({ name: payload.name, scope: payload.scope ?? "read" });
+    }} />}
+  </>;
 }
 
 /* eslint-enable jsx-a11y/label-has-associated-control */
@@ -2379,9 +2575,11 @@ export default function RentalDashboard({
   tickets: liveTickets,
   calendarEvents,
   expenses: liveExpenses,
+  suppliers: liveSuppliers,
   auditLogs,
   notifications,
   summary,
+  dashboardError,
   globalSettings,
   onCreateProperty,
   onUpdateProperty,
@@ -2400,10 +2598,14 @@ export default function RentalDashboard({
   onDeleteDocument,
   onDownloadDocument,
   onCreatePayment,
+  onCreatePaymentCheckout,
   onSaveSettings,
   onCreateExpense,
   onUpdateExpense,
   onDeleteExpense,
+  onCreateSupplier,
+  onUpdateSupplier,
+  onDeleteSupplier,
   onCreateTicket,
   onUpdateTicket,
   onUploadTicketEvidence,
@@ -2414,11 +2616,15 @@ export default function RentalDashboard({
   onDeleteCalendarEvent,
   onLoadCalendarEvents,
   onUpdateMyProfile,
+  onUpdateMyAccount,
   onChangePassword,
   onCreateInvitation,
   invitations,
   onLoadInvitations,
   onRevokeInvitation,
+  apiKeys,
+  onCreateApiKey,
+  onRevokeApiKey,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   onExportFinancialReport,
@@ -2443,10 +2649,12 @@ export default function RentalDashboard({
   >(null);
   const [paymentEditor, setPaymentEditor] = useState(false);
   const [expenseEditor, setExpenseEditor] = useState<ApiExpense | "new" | null>(null);
+  const [supplierEditor, setSupplierEditor] = useState<ApiSupplier | "new" | null>(null);
   const [ticketEditor, setTicketEditor] = useState(false);
   const [ticketDetail, setTicketDetail] = useState<ApiTicket | null>(null);
   const [calendarEditor, setCalendarEditor] = useState<ApiCalendarEvent | "new" | null>(null);
   const [tenantProfileOpen, setTenantProfileOpen] = useState(false);
+  const [accountProfileOpen, setAccountProfileOpen] = useState(false);
   const [passwordEditorOpen, setPasswordEditorOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -2516,12 +2724,17 @@ export default function RentalDashboard({
               type: "Documento",
               target: "documentos" as PageKey,
             })),
+            ...(liveSuppliers ?? []).map((x) => ({
+              name: x.name,
+              type: "Proveedor",
+              target: "proveedores" as PageKey,
+            })),
           ];
       return availableResults
         .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
         .slice(0, 5);
     },
-    [query, user.role, liveProperties, liveTenants, liveContracts, liveDocuments],
+    [query, user.role, liveProperties, liveTenants, liveContracts, liveDocuments, liveSuppliers],
   );
   const notify = (message: string) => {
     setToast(message);
@@ -2602,6 +2815,20 @@ export default function RentalDashboard({
     await onDeleteExpense(expense.id);
     notify("Gasto eliminado correctamente");
   };
+  const saveSupplier = async (payload: SupplierPayload) => {
+    if (supplierEditor === "new") {
+      await onCreateSupplier(payload);
+      notify("Proveedor creado correctamente");
+    } else if (supplierEditor) {
+      await onUpdateSupplier(supplierEditor.id, payload);
+      notify("Proveedor actualizado correctamente");
+    }
+    setSupplierEditor(null);
+  };
+  const removeSupplier = async (supplier: ApiSupplier) => {
+    await onDeleteSupplier(supplier.id);
+    notify("Proveedor eliminado correctamente");
+  };
   const exportFinancialReport = async () => {
     await onExportFinancialReport();
     notify("Reporte financiero exportado en CSV");
@@ -2673,6 +2900,7 @@ export default function RentalDashboard({
     propiedades: liveProperties?.length ?? null,
     inquilinos: liveTenants?.length ?? null,
     pagos: liveContracts === null ? null : liveContracts.flatMap((contract) => contract.invoices).filter((invoice) => invoice.balance_minor > 0).length,
+    proveedores: liveSuppliers?.filter((supplier) => supplier.active).length ?? null,
     tickets: liveTickets === null ? null : liveTickets.filter((ticket) => !["resolved", "closed"].includes(ticket.status)).length,
   };
   return (
@@ -2713,8 +2941,8 @@ export default function RentalDashboard({
           )}
           <button
             className="owner-profile"
-            onClick={() => setPasswordEditorOpen(true)}
-            title="Gestionar cuenta"
+            onClick={() => user.role === "tenant" ? setTenantProfileOpen(true) : setAccountProfileOpen(true)}
+            title="Gestionar perfil"
           >
             <span>
               {user.name
@@ -2823,11 +3051,15 @@ export default function RentalDashboard({
             </div>
             {page !== "documentos" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
               className="primary-action"
+              type={page === "configuracion" ? "submit" : "button"}
+              form={page === "configuracion" ? "system-settings-form" : undefined}
               onClick={() => {
+                if (page === "configuracion") return;
                 if (page === "propiedades") setPropertyEditor("new");
                 else if (page === "inquilinos") setTenantEditor("new");
                 else if (page === "contratos") setContractEditor("new");
                 else if (page === "pagos") setPaymentEditor(true);
+                else if (page === "proveedores") setSupplierEditor("new");
                 else if (page === "tickets") setTicketEditor(true);
                 else if (page === "calendario") setCalendarEditor("new");
                 else if (page === "reportes") void exportFinancialReport();
@@ -2852,7 +3084,7 @@ export default function RentalDashboard({
             <span>{meta.eyebrow}</span>
             <h1>{meta.title}</h1>
           </div>
-          {page !== "documentos" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
+          {page !== "documentos" && page !== "configuracion" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
             onClick={() =>
               page === "propiedades"
                 ? setPropertyEditor("new")
@@ -2862,6 +3094,8 @@ export default function RentalDashboard({
                     ? setContractEditor("new")
                     : page === "pagos"
                       ? setPaymentEditor(true)
+                      : page === "proveedores"
+                        ? setSupplierEditor("new")
                       : page === "tickets"
                         ? setTicketEditor(true)
                         : page === "calendario"
@@ -2875,7 +3109,7 @@ export default function RentalDashboard({
         <div className="page-content">
           {page === "panel" && (user.role === "tenant"
             ? <TenantPortalView user={user} contracts={liveContracts} documents={liveDocuments} tickets={liveTickets} currency={user.organization.currency} go={go} onDownloadContract={onDownloadContract} onEditProfile={() => setTenantProfileOpen(true)} />
-            : <DashboardView go={go} summary={summary} />)}
+            : <DashboardView go={go} summary={summary} error={dashboardError} />)}
           {page === "propiedades" && (
             <PropertiesView
               data={liveProperties}
@@ -2918,16 +3152,23 @@ export default function RentalDashboard({
               {user.role !== "tenant" && <div className="finance-page-actions">
                 <button className="btn-outline-finance" onClick={() => setExpenseEditor("new")}><TrendingDown size={16} /> Registrar gasto</button>
               </div>}
-              <PaymentsView contracts={liveContracts} currency={user.organization.currency} />
+              <PaymentsView
+                contracts={liveContracts}
+                currency={user.organization.currency}
+                isTenant={user.role === "tenant"}
+                onlineGateways={(["stripe", "mercado_pago"] as const).filter((gateway) => globalSettings.payments?.gateways?.[gateway]?.enabled)}
+                onCheckout={onCreatePaymentCheckout}
+              />
               {user.role !== "tenant" && <ExpensesView data={liveExpenses} currency={user.organization.currency} onEdit={setExpenseEditor} onDelete={removeExpense} />}
             </>
           )}
+          {page === "proveedores" && <SuppliersView data={liveSuppliers} onEdit={setSupplierEditor} onDelete={removeSupplier} />}
           {page === "tickets" && (
             <TicketsView data={liveTickets} onOpen={setTicketDetail} />
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
-          {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} onExport={exportFinancialReport} />}
-          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} />}
+          {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
+          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} />}
         </div>
       </main>
 
@@ -3076,6 +3317,7 @@ export default function RentalDashboard({
       {paymentEditor && (
         <PaymentFormModal
           contracts={liveContracts ?? []}
+          methods={globalSettings.payments?.methods ?? ["bank_transfer", "card", "direct_debit", "cash"]}
           onClose={() => setPaymentEditor(false)}
           onSubmit={savePayment}
         />
@@ -3083,12 +3325,14 @@ export default function RentalDashboard({
       {expenseEditor && (
         <ExpenseFormModal
           properties={liveProperties ?? []}
+          suppliers={liveSuppliers ?? []}
           currency={user.organization.currency}
           expense={expenseEditor === "new" ? null : expenseEditor}
           onClose={() => setExpenseEditor(null)}
           onSubmit={saveExpense}
         />
       )}
+      {supplierEditor && <SupplierFormModal supplier={supplierEditor === "new" ? null : supplierEditor} onClose={() => setSupplierEditor(null)} onSubmit={saveSupplier} />}
       {ticketEditor && (
         <TicketFormModal
           properties={liveProperties ?? []}
@@ -3111,6 +3355,7 @@ export default function RentalDashboard({
       {ticketDetail && (
         <TicketDetailModal
           ticket={ticketDetail}
+          suppliers={liveSuppliers ?? []}
           isManager={user.role === "admin" || user.role === "owner"}
           currency={user.organization.currency}
           onClose={() => setTicketDetail(null)}
@@ -3127,6 +3372,7 @@ export default function RentalDashboard({
           onSubmit={saveMyProfile}
         />
       )}
+      {accountProfileOpen && user.role !== "tenant" && <AccountProfileModal user={user} onClose={() => setAccountProfileOpen(false)} onSubmit={async (payload) => { await onUpdateMyAccount(payload); notify("Perfil actualizado correctamente"); }} onChangePassword={() => { setAccountProfileOpen(false); setPasswordEditorOpen(true); }} />}
       {passwordEditorOpen && <ChangePasswordModal onClose={() => setPasswordEditorOpen(false)} onSubmit={async (payload) => { await onChangePassword(payload); notify("Contraseña actualizada correctamente"); }} />}
       {toast && (
         <div className="app-toast">

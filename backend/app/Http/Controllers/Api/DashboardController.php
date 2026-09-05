@@ -154,7 +154,7 @@ class DashboardController extends Controller
             ]);
 
         $severityOrder = ['danger' => 0, 'warning' => 1, 'info' => 2];
-        return $invoiceAlerts->merge($leases)->merge($ticketAlerts)
+        return collect($invoiceAlerts->all())->merge($leases->all())->merge($ticketAlerts->all())
             ->sortBy(fn (array $alert) => $severityOrder[$alert['severity']] ?? 9)
             ->take(5)
             ->values()
@@ -182,6 +182,10 @@ class DashboardController extends Controller
                 'occurred_at' => $ticket->created_at->toIso8601String(), 'target' => 'tickets',
             ]);
 
-        return $income->merge($outgoings)->merge($incidents)->sortByDesc('occurred_at')->take(6)->values()->all();
+        return collect($income->all())->merge($outgoings->all())->merge($incidents->all())
+            ->sortByDesc('occurred_at')
+            ->take(6)
+            ->values()
+            ->all();
     }
 }

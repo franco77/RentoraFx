@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -50,6 +51,7 @@ class PaymentController extends Controller
             'idempotency_key' => ['nullable', 'string', 'max:160'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
+        abort_unless(in_array($data['method'], $this->allowedMethods($request->user()), true), 422, 'El método de pago seleccionado no está habilitado en la configuración de la organización.');
         $idempotencyKey = $data['idempotency_key'] ?? $request->header('Idempotency-Key');
         if ($idempotencyKey) {
             $existing = Payment::query()
@@ -124,6 +126,20 @@ class PaymentController extends Controller
             'invoice.lease.property:id,name,code',
             'invoice.lease.tenant:id,name,email',
         ];
+    }
+
+    private function allowedMethods(User $user): array
+    {
+        $methods = SystemSetting::query()
+            ->where('organization_id', $user->organization_id)
+            ->where('key', 'payments')
+            ->value('value')['methods'] ?? null;
+        $allowed = array_values(array_intersect(
+            is_array($methods) ? $methods : [],
+            ['cash', 'bank_transfer', 'card', 'direct_debit'],
+        ));
+
+        return $allowed ?: ['cash', 'bank_transfer', 'card', 'direct_debit'];
     }
 
     private function payload(Payment $payment): array

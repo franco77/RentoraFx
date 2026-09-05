@@ -32,6 +32,24 @@ export type SettingsPayload = {
       methods: Array<"bank_transfer" | "card" | "direct_debit" | "cash">;
       automatic_payments: boolean;
       due_reminders: boolean;
+      gateways?: {
+        stripe?: {
+          enabled: boolean;
+          publishable_key?: string;
+          secret_key?: string;
+          webhook_secret?: string;
+          secret_key_configured?: boolean;
+          webhook_secret_configured?: boolean;
+        };
+        mercado_pago?: {
+          enabled: boolean;
+          public_key?: string;
+          access_token?: string;
+          webhook_secret?: string;
+          access_token_configured?: boolean;
+          webhook_secret_configured?: boolean;
+        };
+      };
     };
     notifications?: {
       email_enabled: boolean;
@@ -53,6 +71,24 @@ export type SettingsPayload = {
 };
 
 export type GlobalSettings = NonNullable<SettingsPayload["settings"]>;
+export type OnlinePaymentGateway = "stripe" | "mercado_pago";
+export type CheckoutSession = {
+  id: string;
+  gateway: OnlinePaymentGateway;
+  checkout_url: string;
+  expires_at?: string | null;
+};
+export type ApiKey = {
+  id: string;
+  name: string;
+  prefix: string;
+  scope: "read" | "read_write";
+  last_used_at?: string | null;
+  expires_at?: string | null;
+  revoked_at?: string | null;
+  created_at: string;
+  creator?: { id: string; name: string; email: string } | null;
+};
 export type SettingsResponse = {
   organization: Organization;
   settings: GlobalSettings;
@@ -139,6 +175,8 @@ export type FinancialReportFilters = {
   from?: string;
   to?: string;
   property_id?: string;
+  expense_category?: string;
+  supplier_id?: string;
 };
 
 export type AuthUser = {
@@ -159,6 +197,12 @@ export type TenantSelfProfilePayload = {
   phone?: string;
   preferred_channel: "email" | "whatsapp" | "phone";
   emergency_contact?: { name?: string; phone?: string } | null;
+};
+
+export type AccountProfilePayload = {
+  name: string;
+  email: string;
+  phone?: string;
 };
 
 export type AuthSession = {
@@ -281,6 +325,7 @@ export type ApiExpense = {
   currency: string;
   incurred_at: string;
   vendor?: string | null;
+  supplier?: { id: string; name: string; phone?: string | null; email?: string | null } | null;
   document_key?: string | null;
   deductible: boolean;
   ticket_id?: string | null;
@@ -298,8 +343,34 @@ export type ExpensePayload = {
   currency?: string;
   incurred_at: string;
   vendor?: string;
+  supplier_id?: string;
   document_key?: string;
   deductible: boolean;
+};
+
+export type ApiSupplier = {
+  id: string;
+  name: string;
+  category?: string | null;
+  contact_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  tax_id?: string | null;
+  notes?: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SupplierPayload = {
+  name: string;
+  category?: string;
+  contact_name?: string;
+  email?: string;
+  phone?: string;
+  tax_id?: string;
+  notes?: string;
+  active: boolean;
 };
 
 export type ApiTicketMessage = {
@@ -321,6 +392,7 @@ export type ApiTicket = {
   property: { id: string; name: string; code: string };
   tenant: { id: string; name: string; email: string };
   assigned_to?: { id: string; name: string; email: string } | null;
+  supplier?: { id: string; name: string; phone?: string | null; email?: string | null } | null;
   provider_name?: string | null;
   provider_phone?: string | null;
   provider_email?: string | null;
@@ -363,6 +435,7 @@ export type TicketPayload = {
 export type TicketUpdatePayload = Pick<TicketPayload, "priority"> & {
   status: ApiTicket["status"];
   type?: ApiTicket["type"];
+  supplier_id?: string | null;
   provider_name?: string;
   provider_phone?: string;
   provider_email?: string;
@@ -538,6 +611,17 @@ export function updateMyProfile(
   );
 }
 
+export function updateMyAccount(
+  token: string,
+  payload: AccountProfilePayload,
+): Promise<{ data: AuthUser }> {
+  return request<{ data: AuthUser }>(
+    "/auth/me/account",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
 export function changePassword(token: string, payload: { current_password: string; password: string; password_confirmation: string }): Promise<{ message: string }> {
   return request<{ message: string }>("/auth/me/password", { method: "PATCH", body: JSON.stringify(payload) }, token);
 }
@@ -672,6 +756,8 @@ export async function downloadFinancialReport(
   if (filters.from) parameters.set("from", filters.from);
   if (filters.to) parameters.set("to", filters.to);
   if (filters.property_id) parameters.set("property_id", filters.property_id);
+  if (filters.expense_category) parameters.set("expense_category", filters.expense_category);
+  if (filters.supplier_id) parameters.set("supplier_id", filters.supplier_id);
   const query = parameters.size > 0 ? `?${parameters.toString()}` : "";
   const response = await fetch(`${API_BASE_URL}/reports/financial.csv${query}`, {
     headers: { Accept: "text/csv", Authorization: `Bearer ${token}` },
@@ -931,6 +1017,29 @@ export function createPayment(
   );
 }
 
+export function createPaymentCheckout(
+  token: string,
+  payload: { invoice_id: string; gateway: OnlinePaymentGateway },
+): Promise<{ data: CheckoutSession }> {
+  return request<{ data: CheckoutSession }>(
+    "/payments/checkout",
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function getApiKeys(token: string): Promise<{ data: ApiKey[] }> {
+  return request<{ data: ApiKey[] }>("/api-keys", {}, token);
+}
+
+export function createApiKey(token: string, payload: { name: string; scope: "read" | "read_write"; expires_at?: string }): Promise<{ data: ApiKey & { token: string } }> {
+  return request<{ data: ApiKey & { token: string } }>("/api-keys", { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function deleteApiKey(token: string, id: string): Promise<{ message: string }> {
+  return request<{ message: string }>(`/api-keys/${id}`, { method: "DELETE" }, token);
+}
+
 export function getExpenses(
   token: string,
 ): Promise<{ data: ApiExpense[]; total: number }> {
@@ -966,6 +1075,22 @@ export function updateExpense(
 
 export function deleteExpense(token: string, expenseId: string): Promise<null> {
   return request<null>(`/expenses/${expenseId}`, { method: "DELETE" }, token);
+}
+
+export function getSuppliers(token: string): Promise<{ data: ApiSupplier[]; total: number }> {
+  return request<{ data: ApiSupplier[]; total: number }>("/suppliers?per_page=100", {}, token);
+}
+
+export function createSupplier(token: string, payload: SupplierPayload): Promise<{ data: ApiSupplier }> {
+  return request<{ data: ApiSupplier }>("/suppliers", { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function updateSupplier(token: string, supplierId: string, payload: SupplierPayload): Promise<{ data: ApiSupplier }> {
+  return request<{ data: ApiSupplier }>(`/suppliers/${supplierId}`, { method: "PUT", body: JSON.stringify(payload) }, token);
+}
+
+export function deleteSupplier(token: string, supplierId: string): Promise<null> {
+  return request<null>(`/suppliers/${supplierId}`, { method: "DELETE" }, token);
 }
 
 export function getTickets(

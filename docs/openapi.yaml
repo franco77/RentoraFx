@@ -1,446 +1,260 @@
 openapi: 3.1.0
 info:
-  title: Rentora REST API
+  title: Rentora API
   version: 1.0.0
-  description: API multiempresa para web y aplicaciones móviles. Importes en unidad menor y fechas ISO 8601.
+  description: |
+    API REST para Rentora. Está diseñada para el panel web y clientes móviles.
+    Los recursos protegidos requieren un JWT de acceso emitido por /auth/login.
 servers:
-  - url: https://api.rentora.example/v1
-security:
-  - bearerAuth: []
+  - url: http://127.0.0.1:8000/api/v1
+    description: Desarrollo local
+  - url: https://api.example.com/api/v1
+    description: Producción (sustituir por el dominio real)
 tags:
-  - { name: Auth }
-  - { name: Properties }
-  - { name: Tenants }
-  - { name: Leases }
-  - { name: Billing }
-  - { name: Payments }
-  - { name: Tickets }
-  - { name: Reports }
-  - { name: Settings }
+  - name: Autenticación
+  - name: Propiedades
+  - name: Inquilinos
+  - name: Contratos
+  - name: Cobros
+  - name: Gastos
+  - name: Proveedores
+  - name: Mantenimiento
+  - name: Calendario
+  - name: Documentos
+  - name: Administración
 paths:
   /auth/login:
     post:
-      tags: [Auth]
-      security: []
-      summary: Iniciar sesión y emitir tokens
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email: { type: string, format: email }
-                password: { type: string, format: password }
-                device_name: { type: string }
+      tags: [Autenticación]
+      summary: Inicia sesión y emite JWT de acceso y renovación
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginInput' } } } }
       responses:
-        '200':
-          description: Sesión creada
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/TokenPair' }
+        '200': { description: Sesión creada, content: { application/json: { schema: { $ref: '#/components/schemas/AuthSession' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
-        '429': { $ref: '#/components/responses/RateLimited' }
   /auth/refresh:
     post:
-      tags: [Auth]
-      security: []
-      summary: Rotar refresh token
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [refresh_token]
-              properties: { refresh_token: { type: string } }
-      responses:
-        '200':
-          description: Tokens rotados
-          content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } }
+      tags: [Autenticación]
+      summary: Renueva una sesión con refresh_token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [refresh_token], properties: { refresh_token: { type: string } } } } } }
+      responses: { '200': { description: Sesión renovada, content: { application/json: { schema: { $ref: '#/components/schemas/AuthSession' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
   /auth/me:
     get:
-      tags: [Auth]
-      summary: Perfil y permisos del usuario actual
-      responses:
-        '200': { description: Usuario, rol, permisos y organización }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+      tags: [Autenticación]
+      security: [{ bearerAuth: [] }]
+      summary: Devuelve el usuario autenticado y su organización
+      responses: { '200': { description: Usuario actual, content: { application/json: { schema: { $ref: '#/components/schemas/DataUser' } } } } }
+  /auth/me/profile:
+    patch:
+      tags: [Autenticación]
+      security: [{ bearerAuth: [] }]
+      summary: Actualiza el perfil propio de un inquilino
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TenantProfileInput' } } } }
+      responses: { '200': { description: Perfil actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/DataUser' } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /auth/me/account:
+    patch:
+      tags: [Autenticación]
+      security: [{ bearerAuth: [] }]
+      summary: Actualiza la cuenta propia de administrador o propietario
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AccountInput' } } } }
+      responses: { '200': { description: Cuenta actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/DataUser' } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /auth/me/password:
+    patch:
+      tags: [Autenticación]
+      security: [{ bearerAuth: [] }]
+      summary: Cambia la contraseña propia
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PasswordInput' } } } }
+      responses: { '200': { $ref: '#/components/responses/Message' }, '422': { $ref: '#/components/responses/ValidationError' } }
+  /auth/forgot-password:
+    post:
+      tags: [Autenticación]
+      summary: Solicita un enlace de recuperación
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Message' } }
+  /auth/reset-password:
+    post:
+      tags: [Autenticación]
+      summary: Restablece la contraseña con token temporal
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/PasswordInput' }], type: object, required: [email, token], properties: { email: { type: string, format: email }, token: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Message' }, '422': { $ref: '#/components/responses/ValidationError' } }
   /properties:
-    get:
-      tags: [Properties]
-      summary: Listar propiedades
-      parameters:
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PerPage' }
-        - { in: query, name: status, schema: { type: string, enum: [available, rented, maintenance] } }
-        - { in: query, name: search, schema: { type: string } }
-      responses:
-        '200': { $ref: '#/components/responses/PropertyCollection' }
-    post:
-      tags: [Properties]
-      summary: Crear propiedad
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } }
-      responses:
-        '201': { description: Propiedad creada, content: { application/json: { schema: { $ref: '#/components/schemas/Property' } } } }
-        '422': { $ref: '#/components/responses/ValidationError' }
+    get: { tags: [Propiedades], security: [{ bearerAuth: [] }], summary: Lista propiedades visibles para el rol, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Propiedades], security: [{ bearerAuth: [] }], summary: Crea una propiedad, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' }, '403': { $ref: '#/components/responses/Forbidden' } } }
   /properties/{propertyId}:
-    parameters:
-      - { $ref: '#/components/parameters/PropertyId' }
-    get:
-      tags: [Properties]
-      summary: Ver propiedad, contrato vigente e historial
-      responses:
-        '200': { description: Detalle de propiedad, content: { application/json: { schema: { $ref: '#/components/schemas/Property' } } } }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      tags: [Properties]
-      summary: Actualizar propiedad
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } } }
-      responses: { '200': { description: Propiedad actualizada }, '422': { $ref: '#/components/responses/ValidationError' } }
-  /properties/{propertyId}/documents:
     parameters: [{ $ref: '#/components/parameters/PropertyId' }]
-    post:
-      tags: [Properties]
-      summary: Solicitar carga firmada de fotografía o documento
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, mime_type, size_bytes]
-              properties:
-                name: { type: string }
-                mime_type: { type: string }
-                size_bytes: { type: integer }
-                type: { type: string, enum: [photo, deed, certificate, inventory, other] }
-      responses: { '201': { description: URL firmada y registro de documento } }
+    get: { tags: [Propiedades], security: [{ bearerAuth: [] }], summary: Consulta una propiedad, responses: { '200': { $ref: '#/components/responses/Data' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    put: { tags: [Propiedades], security: [{ bearerAuth: [] }], summary: Actualiza una propiedad, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Propiedades], security: [{ bearerAuth: [] }], summary: Archiva una propiedad, responses: { '204': { description: Archivada } } }
   /tenants:
-    get:
-      tags: [Tenants]
-      summary: Listar inquilinos y saldo actual
-      parameters: [{ $ref: '#/components/parameters/Page' }, { in: query, name: status, schema: { type: string } }]
-      responses: { '200': { description: Colección paginada de inquilinos } }
-    post:
-      tags: [Tenants]
-      summary: Crear perfil e invitar inquilino
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, email]
-              properties:
-                name: { type: string }
-                email: { type: string, format: email }
-                phone: { type: string }
-                preferred_channel: { type: string, enum: [email, whatsapp, sms] }
-      responses: { '201': { description: Inquilino invitado }, '422': { $ref: '#/components/responses/ValidationError' } }
-  /tenants/{tenantId}/ledger:
-    get:
-      tags: [Tenants]
-      summary: Historial de facturas, pagos y saldo
-      parameters: [{ in: path, name: tenantId, required: true, schema: { type: string, format: uuid } }]
-      responses: { '200': { description: Extracto del inquilino } }
-  /leases:
-    get:
-      tags: [Leases]
-      summary: Listar contratos
-      parameters:
-        - { $ref: '#/components/parameters/Page' }
-        - { in: query, name: status, schema: { type: string, enum: [draft, active, expired, terminated] } }
-        - { in: query, name: expiring_before, schema: { type: string, format: date } }
-      responses: { '200': { description: Colección paginada de contratos } }
-    post:
-      tags: [Leases]
-      summary: Crear contrato en borrador
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/LeaseInput' } } }
-      responses: { '201': { description: Contrato creado }, '409': { description: La propiedad ya tiene un contrato activo }, '422': { $ref: '#/components/responses/ValidationError' } }
-  /leases/{leaseId}:
-    get:
-      tags: [Leases]
-      summary: Obtener contrato
-      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
-      responses: { '200': { description: Contrato y documentos }, '404': { $ref: '#/components/responses/NotFound' } }
-  /leases/{leaseId}/activate:
-    post:
-      tags: [Leases]
-      summary: Activar contrato firmado
-      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
-      responses: { '200': { description: Contrato activo y propiedad alquilada }, '409': { description: Estado o solapamiento inválido } }
-  /leases/{leaseId}/renew:
-    post:
-      tags: [Leases]
-      summary: Crear renovación enlazada
-      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LeaseInput' } } } }
-      responses: { '201': { description: Renovación en borrador } }
-  /leases/{leaseId}/document:
-    post:
-      tags: [Leases]
-      summary: Generar contrato PDF con la plantilla vigente
-      parameters: [{ $ref: '#/components/parameters/LeaseId' }]
-      responses: { '202': { description: Generación encolada } }
-  /invoices:
-    get:
-      tags: [Billing]
-      summary: Listar recibos de renta
-      parameters:
-        - { $ref: '#/components/parameters/Page' }
-        - { in: query, name: status, schema: { type: string, enum: [pending, paid, overdue, void] } }
-        - { in: query, name: property_id, schema: { type: string, format: uuid } }
-        - { in: query, name: period, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
-      responses: { '200': { description: Colección paginada de recibos } }
-  /invoices/{invoiceId}/receipt:
-    get:
-      tags: [Billing]
-      summary: Descargar recibo PDF
-      parameters: [{ in: path, name: invoiceId, required: true, schema: { type: string, format: uuid } }]
-      responses:
-        '302': { description: Redirección temporal a URL firmada }
-        '409': { description: El recibo aún no está disponible }
+    get: { tags: [Inquilinos], security: [{ bearerAuth: [] }], summary: Lista inquilinos, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Inquilinos], security: [{ bearerAuth: [] }], summary: Crea un inquilino, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TenantInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /tenants/{tenantId}:
+    parameters: [{ $ref: '#/components/parameters/TenantId' }]
+    get: { tags: [Inquilinos], security: [{ bearerAuth: [] }], summary: Consulta un inquilino, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    put: { tags: [Inquilinos], security: [{ bearerAuth: [] }], summary: Actualiza un inquilino, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TenantInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Inquilinos], security: [{ bearerAuth: [] }], summary: Elimina un inquilino sin contratos activos, responses: { '204': { description: Eliminado }, '422': { $ref: '#/components/responses/ValidationError' } } }
+  /contracts:
+    get: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Lista contratos y recibos asociados, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Crea un contrato, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /contracts/{contractId}:
+    parameters: [{ $ref: '#/components/parameters/ContractId' }]
+    get: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Consulta un contrato, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    put: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Actualiza un contrato, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Elimina un borrador sin recibos, responses: { '204': { description: Eliminado } } }
+  /contracts/{contractId}/generate-rents:
+    post: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Genera recibos mensuales del contrato, parameters: [{ $ref: '#/components/parameters/ContractId' }], responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /contracts/{contractId}/renewal-draft:
+    post: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Crea un borrador de renovación, parameters: [{ $ref: '#/components/parameters/ContractId' }], responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /contracts/{contractId}/activate-renewal:
+    post: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Activa una renovación, parameters: [{ $ref: '#/components/parameters/ContractId' }], responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /contracts/{contractId}/pdf:
+    get: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Descarga el contrato en PDF, parameters: [{ $ref: '#/components/parameters/ContractId' }], responses: { '200': { description: Archivo PDF, content: { application/pdf: { schema: { type: string, format: binary } } } } } }
   /payments:
-    post:
-      tags: [Payments]
-      summary: Registrar pago manual
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/PaymentInput' } } }
-      responses: { '201': { description: Pago registrado }, '409': { description: Operación duplicada o saldo insuficiente }, '422': { $ref: '#/components/responses/ValidationError' } }
-  /payments/intents:
-    post:
-      tags: [Payments]
-      summary: Crear intención en pasarela
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [invoice_id, provider]
-              properties:
-                invoice_id: { type: string, format: uuid }
-                provider: { type: string, enum: [stripe, mercadopago, paypal] }
-                return_url: { type: string, format: uri }
-      responses: { '201': { description: Intención y client secret } }
-  /webhooks/payments/{provider}:
-    post:
-      tags: [Payments]
-      security: []
-      summary: Recibir evento firmado de pasarela
-      parameters: [{ in: path, name: provider, required: true, schema: { type: string } }]
-      responses: { '202': { description: Evento aceptado }, '400': { description: Firma inválida } }
+    get: { tags: [Cobros], security: [{ bearerAuth: [] }], summary: Lista pagos visibles, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Cobros], security: [{ bearerAuth: [] }], summary: Registra un pago manual. El método debe estar habilitado en Ajustes., requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' }, '422': { $ref: '#/components/responses/ValidationError' } } }
+  /expenses:
+    get: { tags: [Gastos], security: [{ bearerAuth: [] }], summary: Lista gastos, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Gastos], security: [{ bearerAuth: [] }], summary: Registra un gasto, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpenseInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /expenses/{expenseId}:
+    parameters: [{ $ref: '#/components/parameters/ExpenseId' }]
+    put: { tags: [Gastos], security: [{ bearerAuth: [] }], summary: Actualiza un gasto, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExpenseInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Gastos], security: [{ bearerAuth: [] }], summary: Elimina un gasto, responses: { '204': { description: Eliminado } } }
+  /suppliers:
+    get: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Lista proveedores de la organización, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Crea un proveedor, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /suppliers/{supplierId}:
+    parameters: [{ $ref: '#/components/parameters/SupplierId' }]
+    get: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Consulta un proveedor, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    put: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Actualiza un proveedor, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Elimina un proveedor, responses: { '204': { description: Eliminado } } }
   /tickets:
-    get:
-      tags: [Tickets]
-      summary: Listar tickets accesibles por rol
-      parameters:
-        - { $ref: '#/components/parameters/Page' }
-        - { in: query, name: status, schema: { type: string } }
-        - { in: query, name: priority, schema: { type: string } }
-      responses: { '200': { description: Colección paginada de tickets } }
-    post:
-      tags: [Tickets]
-      summary: Crear queja, sugerencia o incidencia
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/TicketInput' } } }
-      responses: { '201': { description: Ticket creado }, '422': { $ref: '#/components/responses/ValidationError' } }
+    get: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Lista tickets visibles, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Crea ticket de mantenimiento, queja, sugerencia o consulta, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /tickets/{ticketId}:
+    parameters: [{ $ref: '#/components/parameters/TicketId' }]
+    get: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Consulta ticket, mensajes y evidencias, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    patch: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Actualiza estado, proveedor y coste de un ticket, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketUpdateInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
   /tickets/{ticketId}/messages:
-    post:
-      tags: [Tickets]
-      summary: Añadir mensaje al ticket
-      parameters: [{ in: path, name: ticketId, required: true, schema: { type: string, format: uuid } }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [body]
-              properties:
-                body: { type: string, maxLength: 10000 }
-                attachment_ids: { type: array, items: { type: string, format: uuid } }
-      responses: { '201': { description: Mensaje añadido } }
-  /tickets/{ticketId}/status:
-    patch:
-      tags: [Tickets]
-      summary: Cambiar estado o asignación
-      parameters: [{ in: path, name: ticketId, required: true, schema: { type: string, format: uuid } }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                status: { type: string, enum: [open, in_progress, waiting, resolved, closed] }
-                assigned_to: { type: [string, 'null'], format: uuid }
-      responses: { '200': { description: Ticket actualizado } }
-  /reports/cash-flow:
+    post: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Añade mensaje o nota interna, parameters: [{ $ref: '#/components/parameters/TicketId' }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 5000 }, internal: { type: boolean } } } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /calendar-events:
+    get: { tags: [Calendario], security: [{ bearerAuth: [] }], summary: Lista agenda por rango, parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { '200': { $ref: '#/components/responses/Data' } } }
+    post: { tags: [Calendario], security: [{ bearerAuth: [] }], summary: Crea evento manual, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEventInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /calendar-events/{eventId}:
+    parameters: [{ name: eventId, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch: { tags: [Calendario], security: [{ bearerAuth: [] }], summary: Actualiza evento manual, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEventInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    delete: { tags: [Calendario], security: [{ bearerAuth: [] }], summary: Elimina evento manual, responses: { '204': { description: Eliminado } } }
+  /documents:
+    get: { tags: [Documentos], security: [{ bearerAuth: [] }], summary: Lista documentos accesibles, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+    post: { tags: [Documentos], security: [{ bearerAuth: [] }], summary: Sube documento multipart, requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file, type], properties: { file: { type: string, format: binary }, type: { type: string }, property_id: { type: string, format: uuid }, lease_id: { type: string, format: uuid }, ticket_id: { type: string, format: uuid } } } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /documents/{documentId}/download:
+    get: { tags: [Documentos], security: [{ bearerAuth: [] }], summary: Descarga un documento, parameters: [{ name: documentId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: Archivo, content: { application/octet-stream: { schema: { type: string, format: binary } } } } } }
+  /documents/{documentId}:
+    delete: { tags: [Documentos], security: [{ bearerAuth: [] }], summary: Elimina documento, parameters: [{ name: documentId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '204': { description: Eliminado } } }
+  /reports/financial.csv:
     get:
-      tags: [Reports]
-      summary: Flujo de caja por propiedad y consolidado
+      tags: [Administración]
+      security: [{ bearerAuth: [] }]
+      summary: Exporta flujo financiero CSV
       parameters:
-        - { in: query, name: from, required: true, schema: { type: string, format: date } }
-        - { in: query, name: to, required: true, schema: { type: string, format: date } }
-        - { in: query, name: property_id, schema: { type: string, format: uuid } }
-      responses: { '200': { description: Series de ingresos, gastos y flujo neto } }
-  /reports/occupancy:
-    get:
-      tags: [Reports]
-      summary: Ocupación, vacancia y rotación
-      responses: { '200': { description: KPIs y detalle por propiedad } }
-  /reports/export:
-    post:
-      tags: [Reports]
-      summary: Encolar exportación CSV, XLSX o PDF
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [report, format]
-              properties:
-                report: { type: string, enum: [cash_flow, profitability, occupancy, arrears, maintenance, leases] }
-                format: { type: string, enum: [csv, xlsx, pdf] }
-                filters: { type: object, additionalProperties: true }
-      responses: { '202': { description: Exportación encolada y URL de estado } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { $ref: '#/components/parameters/PropertyIdQuery' }
+        - { name: expense_category, in: query, schema: { type: string } }
+        - { name: supplier_id, in: query, schema: { type: string, format: uuid } }
+      responses: { '200': { description: CSV financiero, content: { text/csv: { schema: { type: string, format: binary } } } } }
+  /dashboard:
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Devuelve KPIs, alertas y actividad reciente reales, responses: { '200': { $ref: '#/components/responses/Data' } } }
   /settings:
-    get:
-      tags: [Settings]
-      summary: Obtener configuración efectiva
-      responses: { '200': { description: Marca, localización, fiscalidad, pagos y notificaciones } }
-    patch:
-      tags: [Settings]
-      summary: Actualizar configuración global
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
-      responses: { '200': { description: Configuración versionada }, '422': { $ref: '#/components/responses/ValidationError' } }
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Consulta configuración global, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    put: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Actualiza organización, apariencia, impuestos, pagos y plantillas, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SettingsInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /payments/checkout:
+    post: { tags: [Pagos], security: [{ bearerAuth: [] }], summary: Crea una sesión de checkout para un recibo visible del usuario, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /payments/webhooks/{gateway}:
+    post: { tags: [Pagos], summary: Recibe confirmaciones firmadas de Stripe o Mercado Pago, parameters: [{ name: gateway, in: path, required: true, schema: { type: string, enum: [stripe, mercado_pago] } }], responses: { '200': { description: Evento recibido }, '401': { description: Firma inválida } } }
+  /api-keys:
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Lista las claves API de la organización para administradores, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Crea una clave API y devuelve el secreto una única vez, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ApiKeyInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /api-keys/{apiKey}:
+    delete: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Revoca una clave API, parameters: [{ name: apiKey, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { $ref: '#/components/responses/Message' } } }
+  /notifications:
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Lista notificaciones del usuario, responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /notifications/{notificationId}/read:
+    patch: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Marca una notificación como leída, parameters: [{ name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /notifications/mark-all-read:
+    post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Marca todas las notificaciones como leídas, responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /audit-logs:
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Lista auditoría para administrador o propietario, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
+  /invitations:
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Lista invitaciones, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Crea invitación por email, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, email, role], properties: { name: { type: string }, email: { type: string, format: email }, role: { type: string, enum: [owner, tenant] } } } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /invitations/{invitationId}:
+    delete: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Revoca invitación, parameters: [{ name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '204': { description: Revocada } } }
+  /invitations/accept:
+    post: { tags: [Autenticación], summary: Activa una cuenta desde invitación, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, password, password_confirmation], properties: { token: { type: string }, password: { type: string, minLength: 12 }, password_confirmation: { type: string, minLength: 12 } } } } } }, responses: { '200': { $ref: '#/components/responses/Message' } } }
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
-    Page: { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
-    PerPage: { in: query, name: per_page, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-    PropertyId: { in: path, name: propertyId, required: true, schema: { type: string, format: uuid } }
-    LeaseId: { in: path, name: leaseId, required: true, schema: { type: string, format: uuid } }
-    IdempotencyKey: { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 16, maxLength: 160 } }
+    PropertyId: { name: propertyId, in: path, required: true, schema: { type: string, format: uuid } }
+    PropertyIdQuery: { name: property_id, in: query, schema: { type: string, format: uuid } }
+    TenantId: { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    ContractId: { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+    ExpenseId: { name: expenseId, in: path, required: true, schema: { type: string, format: uuid } }
+    SupplierId: { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } }
+    TicketId: { name: ticketId, in: path, required: true, schema: { type: string, format: uuid } }
   responses:
-    Unauthorized: { description: Token ausente, inválido o expirado }
-    NotFound: { description: Recurso inexistente o fuera de la organización }
-    RateLimited: { description: Límite de solicitudes excedido }
-    ValidationError:
-      description: Datos inválidos
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    PropertyCollection:
-      description: Colección paginada
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              data: { type: array, items: { $ref: '#/components/schemas/Property' } }
-              meta: { $ref: '#/components/schemas/Pagination' }
+    Data: { description: Respuesta con recurso, content: { application/json: { schema: { $ref: '#/components/schemas/Data' } } } }
+    Paginated: { description: Resultado paginado, content: { application/json: { schema: { $ref: '#/components/schemas/Paginated' } } } }
+    Message: { description: Mensaje de operación, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+    Unauthorized: { description: JWT ausente, inválido o vencido, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: El rol no tiene permiso, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Recurso no visible o inexistente, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    ValidationError: { description: Datos inválidos, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }
   schemas:
-    TokenPair:
+    Data: { type: object, required: [data], properties: { data: {} } }
+    Paginated: { type: object, required: [data, current_page, per_page, total], properties: { data: { type: array, items: {} }, current_page: { type: integer }, per_page: { type: integer }, total: { type: integer }, last_page: { type: integer } } }
+    Message: { type: object, properties: { message: { type: string } } }
+    Error: { type: object, properties: { message: { type: string } } }
+    ValidationError: { allOf: [{ $ref: '#/components/schemas/Error' }], type: object, properties: { errors: { type: object, additionalProperties: { type: array, items: { type: string } } } } }
+    LoginInput: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string, format: password }, organization_id: { type: string, format: uuid } } }
+    AuthSession: { type: object, required: [access_token, refresh_token, token_type, expires_in, user], properties: { access_token: { type: string }, refresh_token: { type: string }, token_type: { type: string, example: Bearer }, expires_in: { type: integer }, user: { $ref: '#/components/schemas/User' } } }
+    User: { type: object, required: [id, name, email, role, organization], properties: { id: { type: string, format: uuid }, name: { type: string }, email: { type: string, format: email }, role: { type: string, enum: [admin, owner, tenant] }, phone: { type: [string, 'null'] }, organization: { type: object } } }
+    DataUser: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/User' } } }
+    AccountInput: { type: object, required: [name, email], properties: { name: { type: string, maxLength: 160 }, email: { type: string, format: email }, phone: { type: string, maxLength: 50 } } }
+    TenantProfileInput: { type: object, required: [name, preferred_channel], properties: { name: { type: string }, phone: { type: string }, preferred_channel: { type: string, enum: [email, whatsapp, phone] }, emergency_contact: { type: object } } }
+    PasswordInput: { type: object, required: [current_password, password, password_confirmation], properties: { current_password: { type: string, format: password }, password: { type: string, format: password, minLength: 12 }, password_confirmation: { type: string, format: password } } }
+    PropertyInput: { type: object, required: [code, name, type, status, address_line, city, country], properties: { code: { type: string }, name: { type: string }, type: { type: string, enum: [house, apartment, commercial] }, status: { type: string, enum: [available, rented, maintenance] }, address_line: { type: string }, city: { type: string }, region: { type: string }, postal_code: { type: string }, country: { type: string, minLength: 2, maxLength: 2 }, bedrooms: { type: integer }, bathrooms: { type: number }, area_m2: { type: number }, features: { type: array, items: { type: string } } } }
+    TenantInput: { type: object, required: [name, email, status, preferred_channel], properties: { name: { type: string }, email: { type: string, format: email }, phone: { type: string }, password: { type: string, format: password }, status: { type: string, enum: [active, inactive] }, preferred_channel: { type: string, enum: [email, whatsapp, phone] } } }
+    ContractInput: { type: object, required: [property_id, tenant_id, start_date, end_date, monthly_rent_minor, currency], properties: { property_id: { type: string, format: uuid }, tenant_id: { type: string, format: uuid }, start_date: { type: string, format: date }, end_date: { type: string, format: date }, monthly_rent_minor: { type: integer }, deposit_minor: { type: integer }, billing_day: { type: integer, minimum: 1, maximum: 28 }, currency: { type: string, minLength: 3, maxLength: 3 }, terms: { type: object } } }
+    PaymentInput: { type: object, required: [invoice_id, amount_minor, method], properties: { invoice_id: { type: string, format: uuid }, amount_minor: { type: integer, minimum: 1 }, method: { type: string, enum: [cash, bank_transfer, card, direct_debit] }, paid_at: { type: string, format: date-time }, provider_reference: { type: string }, idempotency_key: { type: string }, notes: { type: string } } }
+    ExpenseInput: { type: object, required: [property_id, category, description, amount_minor, incurred_at, deductible], properties: { property_id: { type: string, format: uuid }, supplier_id: { type: string, format: uuid }, category: { type: string }, description: { type: string }, amount_minor: { type: integer, minimum: 1 }, tax_minor: { type: integer, minimum: 0 }, incurred_at: { type: string, format: date }, vendor: { type: string }, deductible: { type: boolean } } }
+    SupplierInput: { type: object, required: [name, active], properties: { name: { type: string }, category: { type: string }, contact_name: { type: string }, email: { type: string, format: email }, phone: { type: string }, tax_id: { type: string }, notes: { type: string }, active: { type: boolean } } }
+    TicketInput: { type: object, required: [property_id, type, subject, description], properties: { property_id: { type: string, format: uuid }, tenant_id: { type: string, format: uuid }, type: { type: string, enum: [maintenance, complaint, suggestion, general] }, subject: { type: string }, description: { type: string }, priority: { type: string, enum: [low, medium, high, urgent] } } }
+    TicketUpdateInput: { type: object, required: [status, priority], properties: { type: { type: string, enum: [maintenance, complaint, suggestion, general] }, status: { type: string, enum: [open, in_progress, resolved, closed] }, priority: { type: string, enum: [low, medium, high, urgent] }, supplier_id: { type: string, format: uuid }, provider_name: { type: string }, provider_phone: { type: string }, provider_email: { type: string, format: email }, budget_minor: { type: integer }, actual_cost_minor: { type: integer }, resolution_notes: { type: string }, create_expense: { type: boolean } } }
+    CalendarEventInput: { type: object, required: [title, type, visibility, starts_at, all_day], properties: { title: { type: string }, description: { type: string }, type: { type: string, enum: [inspection, visit, maintenance, reminder, other] }, visibility: { type: string, enum: [managers, tenant] }, property_id: { type: string, format: uuid }, tenant_id: { type: string, format: uuid }, starts_at: { type: string, format: date-time }, ends_at: { type: string, format: date-time }, all_day: { type: boolean } } }
+    SettingsInput:
       type: object
-      required: [access_token, refresh_token, expires_in, token_type]
+      required: [organization]
       properties:
-        access_token: { type: string }
-        refresh_token: { type: string }
-        expires_in: { type: integer, example: 900 }
-        token_type: { type: string, const: Bearer }
-    Pagination:
-      type: object
-      properties:
-        current_page: { type: integer }
-        per_page: { type: integer }
-        total: { type: integer }
-        last_page: { type: integer }
-    Property:
-      type: object
-      required: [id, code, name, type, status, address]
-      properties:
-        id: { type: string, format: uuid }
-        code: { type: string }
-        name: { type: string }
-        type: { type: string, enum: [house, apartment, commercial] }
-        status: { type: string, enum: [available, rented, maintenance] }
-        address: { type: object, additionalProperties: true }
-        features: { type: array, items: { type: string } }
-        current_lease: { type: [object, 'null'] }
-        documents: { type: array, items: { type: object } }
-    PropertyInput:
-      type: object
-      required: [code, name, type, address_line, city, country]
-      properties:
-        code: { type: string, maxLength: 40 }
-        name: { type: string, maxLength: 160 }
-        type: { type: string, enum: [house, apartment, commercial] }
-        address_line: { type: string }
-        city: { type: string }
-        region: { type: string }
-        postal_code: { type: string }
-        country: { type: string, minLength: 2, maxLength: 2 }
-        bedrooms: { type: integer, minimum: 0 }
-        bathrooms: { type: number, minimum: 0 }
-        area_m2: { type: number, minimum: 0 }
-        features: { type: array, items: { type: string } }
-    LeaseInput:
-      type: object
-      required: [property_id, tenant_id, start_date, end_date, monthly_rent_minor, currency]
-      properties:
-        property_id: { type: string, format: uuid }
-        tenant_id: { type: string, format: uuid }
-        start_date: { type: string, format: date }
-        end_date: { type: string, format: date }
-        monthly_rent_minor: { type: integer, minimum: 0 }
-        deposit_minor: { type: integer, minimum: 0 }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-        billing_day: { type: integer, minimum: 1, maximum: 28 }
-        tax_rate: { type: number, minimum: 0 }
-        late_fee: { type: object, additionalProperties: true }
-        terms: { type: object, additionalProperties: true }
-    PaymentInput:
-      type: object
-      required: [invoice_id, amount_minor, paid_at, method]
-      properties:
-        invoice_id: { type: string, format: uuid }
-        amount_minor: { type: integer, minimum: 1 }
-        paid_at: { type: string, format: date-time }
-        method: { type: string, enum: [cash, bank_transfer, card, direct_debit, gateway] }
-        reference: { type: string }
-        notes: { type: string }
-    TicketInput:
-      type: object
-      required: [property_id, type, subject, description]
-      properties:
-        property_id: { type: string, format: uuid }
-        type: { type: string, enum: [complaint, suggestion, maintenance] }
-        subject: { type: string, maxLength: 220 }
-        description: { type: string, maxLength: 10000 }
-        priority: { type: string, enum: [low, medium, high, urgent] }
-        attachment_ids: { type: array, items: { type: string, format: uuid } }
-    Problem:
-      type: object
-      required: [type, title, status]
-      properties:
-        type: { type: string, format: uri-reference }
-        title: { type: string }
-        status: { type: integer }
-        detail: { type: string }
-        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        organization: { type: object, required: [name, country, currency, timezone], properties: { name: { type: string }, country: { type: string }, currency: { type: string }, timezone: { type: string } } }
+        settings:
+          type: object
+          properties:
+            payments:
+              type: object
+              properties:
+                methods: { type: array, minItems: 1, items: { type: string, enum: [bank_transfer, card, direct_debit, cash] } }
+                automatic_payments: { type: boolean }
+                due_reminders: { type: boolean }
+                gateways:
+                  type: object
+                  properties:
+                    stripe:
+                      type: object
+                      description: Las claves secretas son solo de escritura y nunca se devuelven.
+                      properties: { enabled: { type: boolean }, publishable_key: { type: string }, secret_key: { type: string, writeOnly: true }, webhook_secret: { type: string, writeOnly: true } }
+                    mercado_pago:
+                      type: object
+                      description: Las credenciales privadas son solo de escritura y nunca se devuelven.
+                      properties: { enabled: { type: boolean }, public_key: { type: string }, access_token: { type: string, writeOnly: true }, webhook_secret: { type: string, writeOnly: true } }
+    CheckoutInput: { type: object, required: [invoice_id, gateway], properties: { invoice_id: { type: string, format: uuid }, gateway: { type: string, enum: [stripe, mercado_pago] } } }
+    ApiKeyInput: { type: object, required: [name, scope], properties: { name: { type: string, maxLength: 100 }, scope: { type: string, enum: [read, read_write] }, expires_at: { type: string, format: date-time } } }

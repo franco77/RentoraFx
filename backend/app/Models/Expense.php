@@ -20,4 +20,9 @@ class Expense extends BaseModel
     {
         return $this->belongsTo(Ticket::class);
     }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
 }

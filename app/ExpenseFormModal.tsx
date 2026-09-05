@@ -3,10 +3,11 @@
 import { FormEvent, useState } from "react";
 import { LoaderCircle, Save, TrendingDown, X } from "lucide-react";
 import { ApiError } from "./api";
-import type { ApiExpense, ApiProperty, ExpensePayload } from "./api";
+import type { ApiExpense, ApiProperty, ApiSupplier, ExpensePayload } from "./api";
 
 type ExpenseFormModalProps = {
   properties: ApiProperty[];
+  suppliers: ApiSupplier[];
   currency: string;
   expense?: ApiExpense | null;
   onClose: () => void;
@@ -25,6 +26,7 @@ const categories = [
 
 export default function ExpenseFormModal({
   properties,
+  suppliers,
   currency,
   expense,
   onClose,
@@ -50,6 +52,7 @@ export default function ExpenseFormModal({
       currency,
       incurred_at: String(form.get("incurred_at") ?? ""),
       vendor: String(form.get("vendor") ?? "").trim() || undefined,
+      supplier_id: String(form.get("supplier_id") ?? "") || undefined,
       document_key: String(form.get("document_key") ?? "").trim() || undefined,
       deductible: form.get("deductible") === "on",
     };
@@ -107,7 +110,14 @@ export default function ExpenseFormModal({
           </div>
           <div className="field-group">
             <label htmlFor="expense-vendor">Proveedor</label>
-            <input id="expense-vendor" name="vendor" maxLength={160} defaultValue={expense?.vendor ?? ""} placeholder="Opcional" />
+            <select id="expense-vendor" name="supplier_id" defaultValue={expense?.supplier?.id ?? ""}>
+              <option value="">Proveedor no registrado</option>
+              {suppliers.filter((supplier) => supplier.active || supplier.id === expense?.supplier?.id).map((supplier) => <option value={supplier.id} key={supplier.id}>{supplier.name}{supplier.category ? ` · ${supplier.category}` : ""}</option>)}
+            </select>
+          </div>
+          <div className="field-group">
+            <label htmlFor="expense-vendor-note">Nombre libre</label>
+            <input id="expense-vendor-note" name="vendor" maxLength={160} defaultValue={expense?.vendor ?? ""} placeholder="Solo si no está registrado" />
           </div>
           <div className="field-group">
             <label htmlFor="expense-amount">Importe ({currency})</label>

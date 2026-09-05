@@ -17,6 +17,11 @@ class Invoice extends BaseModel
         return $this->belongsTo(Lease::class);
     }
 
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

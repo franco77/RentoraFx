@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\Property;
+use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -92,6 +93,7 @@ class TicketController extends Controller
             'status' => ['required', Rule::in(['open', 'in_progress', 'resolved', 'closed'])],
             'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])],
             'assigned_to' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $request->user()->organization_id)],
+            'supplier_id' => ['nullable', 'uuid'],
             'provider_name' => ['nullable', 'string', 'max:160'],
             'provider_phone' => ['nullable', 'string', 'max:50'],
             'provider_email' => ['nullable', 'email', 'max:160'],
@@ -103,6 +105,7 @@ class TicketController extends Controller
         ]);
         $before = $this->payload($this->loadTicket($record, $request->user()));
 
+        $this->assignSupplier($request->user(), $data);
         $ticket = DB::transaction(function () use ($request, $record, $data, $before) {
             $createExpense = (bool) ($data['create_expense'] ?? false);
             unset($data['create_expense'], $data['expense_tax_minor']);
@@ -129,6 +132,7 @@ class TicketController extends Controller
                         'currency' => $request->user()->organization->currency,
                         'incurred_at' => now()->toDateString(),
                         'vendor' => $record->provider_name,
+                        'supplier_id' => $record->supplier_id,
                         'deductible' => true,
                     ]
                 );
@@ -207,6 +211,7 @@ class TicketController extends Controller
             'property:id,name,code',
             'tenant:id,name,email',
             'assignedTo:id,name,email',
+            'supplier:id,name,phone,email',
             'expense:id,ticket_id,amount_minor,tax_minor,currency,incurred_at,vendor',
             'documents:id,ticket_id,name,mime_type,size_bytes,scan_status,created_at',
             'messages' => $messages,
@@ -231,6 +236,12 @@ class TicketController extends Controller
             'property' => $ticket->property,
             'tenant' => $ticket->tenant,
             'assigned_to' => $ticket->assignedTo,
+            'supplier' => $ticket->supplier ? [
+                'id' => $ticket->supplier->id,
+                'name' => $ticket->supplier->name,
+                'phone' => $ticket->supplier->phone,
+                'email' => $ticket->supplier->email,
+            ] : null,
             'provider_name' => $ticket->provider_name,
             'provider_phone' => $ticket->provider_phone,
             'provider_email' => $ticket->provider_email,
@@ -246,6 +257,18 @@ class TicketController extends Controller
             'updated_at' => $ticket->updated_at,
             'messages' => $ticket->messages,
         ];
+    }
+
+    private function assignSupplier(User $user, array &$data): void
+    {
+        if (empty($data['supplier_id'])) return;
+        $supplier = Supplier::query()
+            ->where('organization_id', $user->organization_id)
+            ->where('active', true)
+            ->findOrFail($data['supplier_id']);
+        $data['provider_name'] = $supplier->name;
+        $data['provider_phone'] = $supplier->phone;
+        $data['provider_email'] = $supplier->email;
     }
 
     private function mapPaginator(LengthAwarePaginator $paginator): array

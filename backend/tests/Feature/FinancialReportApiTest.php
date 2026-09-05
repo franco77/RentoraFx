@@ -8,6 +8,7 @@ use App\Models\Lease;
 use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\Property;
+use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -29,6 +30,20 @@ class FinancialReportApiTest extends TestCase
         $this->assertStringContainsString('"Gastos registrados";24500;EUR', $csv);
         $this->assertStringContainsString("MAD-REP-001;\"{$property->name}\";125000;24500;100500;EUR", $csv);
         $this->assertDatabaseHas('audit_logs', ['organization_id' => $organization->id, 'actor_id' => $owner->id, 'action' => 'report.financial_exported']);
+
+        $supplier = Supplier::create(['organization_id' => $organization->id, 'name' => 'Clima Reportes', 'active' => true]);
+        Expense::query()->where('organization_id', $organization->id)->where('category', 'maintenance')->update(['supplier_id' => $supplier->id, 'vendor' => 'Clima Reportes']);
+        Expense::create([
+            'organization_id' => $organization->id, 'property_id' => $property->id, 'category' => 'repair',
+            'description' => 'Reparación no incluida', 'amount_minor' => 9000, 'currency' => 'EUR', 'incurred_at' => '2026-08-12',
+        ]);
+        $filtered = $this->withToken($this->token($organization, $owner))
+            ->get("/api/v1/reports/financial.csv?from=2026-08-01&to=2026-08-31&expense_category=maintenance&supplier_id={$supplier->id}");
+        $filtered->assertOk();
+        $filteredCsv = $filtered->streamedContent();
+        $this->assertStringContainsString('"Gastos registrados";24500;EUR', $filteredCsv);
+        $this->assertStringContainsString('Clima Reportes', $filteredCsv);
+        $this->assertStringNotContainsString('Reparación no incluida', $filteredCsv);
 
         $this->withToken($this->token($organization, $tenant))
             ->get('/api/v1/reports/financial.csv')

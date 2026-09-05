@@ -17,6 +17,7 @@ type OpenInvoice = {
 
 type PaymentFormModalProps = {
   contracts: ApiContract[];
+  methods: Array<"cash" | "bank_transfer" | "card" | "direct_debit">;
   onClose: () => void;
   onSubmit: (payload: PaymentPayload) => Promise<void>;
 };
@@ -30,6 +31,7 @@ const money = (minor: number, currency: string) =>
 
 export default function PaymentFormModal({
   contracts,
+  methods,
   onClose,
   onSubmit,
 }: PaymentFormModalProps) {
@@ -160,12 +162,20 @@ export default function PaymentFormModal({
           </div>
           <div className="field-group">
             <label htmlFor="payment-method">Método</label>
-            <select id="payment-method" name="method" defaultValue="bank_transfer">
-              <option value="bank_transfer">Transferencia</option>
-              <option value="card">Tarjeta</option>
-              <option value="direct_debit">Domiciliación</option>
-              <option value="cash">Efectivo</option>
-              <option value="other">Otro</option>
+            <select id="payment-method" name="method" defaultValue={methods[0]} disabled={!methods.length}>
+              {{
+                bank_transfer: "Transferencia",
+                card: "Tarjeta",
+                direct_debit: "Domiciliación",
+                cash: "Efectivo",
+              } && methods.map((method) => (
+                <option value={method} key={method}>{{
+                  bank_transfer: "Transferencia",
+                  card: "Tarjeta",
+                  direct_debit: "Domiciliación",
+                  cash: "Efectivo",
+                }[method]}</option>
+              ))}
             </select>
           </div>
           <div className="field-group">
