@@ -56,6 +56,7 @@ import ChangePasswordModal from "./ChangePasswordModal";
 import AccountProfileModal from "./AccountProfileModal";
 import AccessFormModal from "./AccessFormModal";
 import CalendarEventModal from "./CalendarEventModal";
+import { ApiError } from "./api";
 import type {
   ApiAuditLog,
   ApiContract,
@@ -2136,13 +2137,50 @@ function ReportsView({
       </div>
       <article className="content-card report-property-analysis">
         <div className="section-head"><div><span>RENTABILIDAD POR PROPIEDAD</span><h3>Flujo neto y retorno registrado</h3></div><small>Basado en cobros confirmados y gastos contabilizados</small></div>
-        {properties === null || contracts === null || expenses === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : propertyFinancials.length === 0 ? <div className="table-empty compact"><BarChart3 size={24} /><strong>Aún no hay propiedades para analizar</strong></div> : <div className="table-responsive"><table className="app-table"><thead><tr><th>Propiedad</th><th>Ingresos</th><th>Gastos</th><th>Flujo neto</th><th>ROI sobre compra</th></tr></thead><tbody>{propertyFinancials.map(({ property, income: propertyIncome, expenses: propertyExpenses, net: propertyNet, roi }) => <tr key={property.id}><td><strong>{property.name}</strong><small>{property.code}</small></td><td className="amount-positive">{formatMoney(propertyIncome, currency)}</td><td className="amount-negative">{formatMoney(propertyExpenses, currency)}</td><td className={propertyNet >= 0 ? "amount-positive" : "amount-negative"}>{formatMoney(propertyNet, currency)}</td><td>{roi === null ? "Sin coste de compra" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 2 })}%`}</td></tr>)}</tbody></table></div>}
+        {properties === null || contracts === null || expenses === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : propertyFinancials.length === 0 ? <div className="table-empty compact"><BarChart3 size={24} /><strong>Aún no hay propiedades para analizar</strong></div> : <div className="report-property-table-wrap"><table className="report-property-table" aria-label="Rentabilidad por propiedad"><thead><tr><th scope="col">Propiedad</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Flujo neto</th><th scope="col">ROI sobre compra</th></tr></thead><tbody>{propertyFinancials.map(({ property, income: propertyIncome, expenses: propertyExpenses, net: propertyNet, roi }) => <tr key={property.id}><td className="report-property-name"><strong>{property.name}</strong><small>{property.code}</small></td><td className="amount-positive">{formatMoney(propertyIncome, currency)}</td><td className="amount-negative">{formatMoney(propertyExpenses, currency)}</td><td className={propertyNet >= 0 ? "amount-positive" : "amount-negative"}>{formatMoney(propertyNet, currency)}</td><td className="report-property-roi">{roi === null ? "Sin coste de compra" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 2 })}%`}</td></tr>)}</tbody></table></div>}
       </article>
     </>
   );
 }
 
 /* eslint-disable jsx-a11y/label-has-associated-control -- Los rótulos preceden inmediatamente a su control Bootstrap. */
+function buildSettingsDraft(settings: GlobalSettings): Record<string, string | boolean> {
+  const methods = settings.payments?.methods ?? ["bank_transfer", "card"];
+  return {
+    tax_name: settings.tax?.name ?? "IVA",
+    tax_rate: String(settings.tax?.rate ?? 21),
+    receipt_format: settings.tax?.receipt_format ?? "Clásico profesional",
+    contract_format: settings.documents?.contract_format ?? "professional",
+    contract_footer: settings.documents?.footer_text ?? "Documento generado por Rentora",
+    payment_bank_transfer: methods.includes("bank_transfer"),
+    payment_card: methods.includes("card"),
+    payment_direct_debit: methods.includes("direct_debit"),
+    payment_cash: methods.includes("cash"),
+    automatic_payments: settings.payments?.automatic_payments ?? false,
+    due_reminders: settings.payments?.due_reminders ?? true,
+    stripe_enabled: settings.payments?.gateways?.stripe?.enabled ?? false,
+    stripe_publishable_key: settings.payments?.gateways?.stripe?.publishable_key ?? "",
+    stripe_secret_key: "",
+    stripe_webhook_secret: "",
+    mercado_pago_enabled: settings.payments?.gateways?.mercado_pago?.enabled ?? false,
+    mercado_pago_public_key: settings.payments?.gateways?.mercado_pago?.public_key ?? "",
+    mercado_pago_access_token: "",
+    mercado_pago_webhook_secret: "",
+    notification_email: settings.notifications?.email_enabled ?? true,
+    notification_whatsapp: settings.notifications?.whatsapp_enabled ?? false,
+    notification_limit: String(settings.notifications?.monthly_limit ?? 500),
+    overdue_notice_days: String(settings.notifications?.overdue_notice_days ?? 3),
+    lease_expiry_enabled: settings.notifications?.lease_expiry_enabled ?? true,
+    lease_expiry_notice_days: String(settings.notifications?.lease_expiry_notice_days ?? 30),
+    rent_reminder_subject: settings.templates?.rent_reminder_subject ?? "Recordatorio de renta",
+    rent_reminder_email: settings.templates?.rent_reminder_email ?? "Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}.",
+    rent_reminder_whatsapp: settings.templates?.rent_reminder_whatsapp ?? "Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}.",
+    lease_expiry_subject: settings.templates?.lease_expiry_subject ?? "Contrato próximo a vencer",
+    lease_expiry_email: settings.templates?.lease_expiry_email ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}. Quedan {{dias_restantes}} días para gestionarlo.",
+    lease_expiry_whatsapp: settings.templates?.lease_expiry_whatsapp ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}.",
+  };
+}
+
 function SettingsView({
   organization,
   settings,
@@ -2174,8 +2212,11 @@ function SettingsView({
 }) {
   const [accent, setAccent] = useState(settings.appearance?.accent ?? "#3874ff");
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.appearance?.logo_data_url ?? null);
+  const [theme, setTheme] = useState<"light" | "dark" | "system">(settings.appearance?.theme ?? "light");
+  const [settingsDraft, setSettingsDraft] = useState(() => buildSettingsDraft(settings));
   const logoInput = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState("settings-general");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [, setInvitationLink] = useState("");
@@ -2183,7 +2224,16 @@ function SettingsView({
   const [accessForm, setAccessForm] = useState<"invitation" | "api_key" | null>(null);
   const listedApiKeys = apiKeys ?? [];
   const activeApiKeys = listedApiKeys.filter((key) => !key.revoked_at);
+  useEffect(() => {
+    setAccent(settings.appearance?.accent ?? "#3874ff");
+    setLogoDataUrl(settings.appearance?.logo_data_url ?? null);
+    setTheme(settings.appearance?.theme ?? "light");
+  }, [settings.appearance?.accent, settings.appearance?.logo_data_url, settings.appearance?.theme]);
+  useEffect(() => setSettingsDraft(buildSettingsDraft(settings)), [settings]);
   useEffect(() => { if (isAdmin && invitations === null) void onLoadInvitations(); }, [isAdmin, invitations, onLoadInvitations]);
+  const setDraftValue = (field: string, value: string | boolean) => {
+    setSettingsDraft((current) => ({ ...current, [field]: value }));
+  };
   const invite = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => {
     try {
       const result = await onCreateInvitation(payload);
@@ -2208,9 +2258,10 @@ function SettingsView({
   };
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSaveError(null);
     const form = new FormData(event.currentTarget);
     const paymentMethods = (["bank_transfer", "card", "direct_debit", "cash"] as const)
-      .filter((method) => form.has(`payment_${method}`));
+      .filter((method) => settingsDraft[`payment_${method}`] === true);
     if (paymentMethods.length === 0) {
       notify("Activa al menos un método de pago.");
       openSection("settings-payments");
@@ -2225,61 +2276,67 @@ function SettingsView({
           phone: String(form.get("phone")) || undefined, address: String(form.get("address")) || undefined,
         },
         settings: {
-          tax: { name: String(form.get("tax_name")), rate: Number(form.get("tax_rate")), receipt_format: String(form.get("receipt_format")) },
+          tax: { name: String(settingsDraft.tax_name), rate: Number(settingsDraft.tax_rate), receipt_format: String(settingsDraft.receipt_format) },
           appearance: {
             accent,
             logo_data_url: logoDataUrl,
-            theme: String(form.get("theme")) as "light" | "dark" | "system",
+            theme,
           },
           documents: {
-            contract_format: String(form.get("contract_format")) as "professional" | "compact",
-            footer_text: String(form.get("contract_footer")) || undefined,
+            contract_format: String(settingsDraft.contract_format) as "professional" | "compact",
+            footer_text: String(settingsDraft.contract_footer) || undefined,
           },
           payments: {
             methods: paymentMethods,
-            automatic_payments: form.has("automatic_payments"),
-            due_reminders: form.has("due_reminders"),
+            automatic_payments: settingsDraft.automatic_payments === true,
+            due_reminders: settingsDraft.due_reminders === true,
             gateways: {
               stripe: {
-                enabled: form.has("stripe_enabled"),
-                publishable_key: String(form.get("stripe_publishable_key") ?? "").trim() || undefined,
-                secret_key: String(form.get("stripe_secret_key") ?? "").trim() || undefined,
-                webhook_secret: String(form.get("stripe_webhook_secret") ?? "").trim() || undefined,
+                enabled: settingsDraft.stripe_enabled === true,
+                publishable_key: String(settingsDraft.stripe_publishable_key).trim() || undefined,
+                secret_key: String(settingsDraft.stripe_secret_key).trim() || undefined,
+                webhook_secret: String(settingsDraft.stripe_webhook_secret).trim() || undefined,
               },
               mercado_pago: {
-                enabled: form.has("mercado_pago_enabled"),
-                public_key: String(form.get("mercado_pago_public_key") ?? "").trim() || undefined,
-                access_token: String(form.get("mercado_pago_access_token") ?? "").trim() || undefined,
-                webhook_secret: String(form.get("mercado_pago_webhook_secret") ?? "").trim() || undefined,
+                enabled: settingsDraft.mercado_pago_enabled === true,
+                public_key: String(settingsDraft.mercado_pago_public_key).trim() || undefined,
+                access_token: String(settingsDraft.mercado_pago_access_token).trim() || undefined,
+                webhook_secret: String(settingsDraft.mercado_pago_webhook_secret).trim() || undefined,
               },
             },
           },
           notifications: {
-            email_enabled: form.has("notification_email"),
-            whatsapp_enabled: form.has("notification_whatsapp"),
-            monthly_limit: Number(form.get("notification_limit")),
-            overdue_notice_days: Number(form.get("overdue_notice_days")),
-            lease_expiry_enabled: form.has("lease_expiry_enabled"),
-            lease_expiry_notice_days: Number(form.get("lease_expiry_notice_days")),
+            email_enabled: settingsDraft.notification_email === true,
+            whatsapp_enabled: settingsDraft.notification_whatsapp === true,
+            monthly_limit: Number(settingsDraft.notification_limit),
+            overdue_notice_days: Number(settingsDraft.overdue_notice_days),
+            lease_expiry_enabled: settingsDraft.lease_expiry_enabled === true,
+            lease_expiry_notice_days: Number(settingsDraft.lease_expiry_notice_days),
           },
           templates: {
-            rent_reminder_subject: String(form.get("rent_reminder_subject")),
-            rent_reminder_email: String(form.get("rent_reminder_email")),
-            rent_reminder_whatsapp: String(form.get("rent_reminder_whatsapp")),
-            lease_expiry_subject: String(form.get("lease_expiry_subject")),
-            lease_expiry_email: String(form.get("lease_expiry_email")),
-            lease_expiry_whatsapp: String(form.get("lease_expiry_whatsapp")),
+            rent_reminder_subject: String(settingsDraft.rent_reminder_subject),
+            rent_reminder_email: String(settingsDraft.rent_reminder_email),
+            rent_reminder_whatsapp: String(settingsDraft.rent_reminder_whatsapp),
+            lease_expiry_subject: String(settingsDraft.lease_expiry_subject),
+            lease_expiry_email: String(settingsDraft.lease_expiry_email),
+            lease_expiry_whatsapp: String(settingsDraft.lease_expiry_whatsapp),
           },
         },
       });
       setLastSavedAt(new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" }).format(new Date()));
       notify("Configuración guardada correctamente");
-    } catch {
-      notify("No se pudo guardar la configuración. Revisa los datos e inténtalo de nuevo.");
+    } catch (caught) {
+      const validationError = caught instanceof ApiError && caught.body.errors
+        ? Object.values(caught.body.errors).flat()[0]
+        : null;
+      const message = validationError ?? (caught instanceof Error ? caught.message : "No se pudo guardar la configuración.");
+      setSaveError(message);
+      notify("No se guardaron los cambios de configuración.");
     } finally { setSaving(false); }
   };
   return <>
     <form id="system-settings-form" className="settings-layout" onSubmit={save}>
+      {saveError && <div className="auth-error settings-save-error" role="alert">{saveError}</div>}
       <aside className="settings-nav">
         <button type="button" className={activeSection === "settings-general" ? "active" : ""} onClick={() => openSection("settings-general")}>General</button>
         <button type="button" className={activeSection === "settings-appearance" ? "active" : ""} onClick={() => openSection("settings-appearance")}>Marca y apariencia</button>
@@ -2362,7 +2419,11 @@ function SettingsView({
                 if (!file) return;
                 if (file.size > 2 * 1024 * 1024) { notify("El logo no puede superar 2 MB"); return; }
                 const reader = new FileReader();
-                reader.onload = () => setLogoDataUrl(String(reader.result));
+                reader.onload = () => {
+                  setLogoDataUrl(String(reader.result));
+                  setSaveError(null);
+                };
+                reader.onerror = () => setSaveError("No se pudo leer el archivo del logo. Prueba con otra imagen.");
                 reader.readAsDataURL(file);
               }} />
               <button type="button" onClick={() => logoInput.current?.click()}>Cambiar</button>
@@ -2387,7 +2448,8 @@ function SettingsView({
                 className="form-select"
                 id="theme"
                 name="theme"
-                defaultValue={settings.appearance?.theme ?? "system"}
+                value={theme}
+                onChange={(event) => setTheme(event.target.value as "light" | "dark" | "system")}
               >
                 <option value="system">Seguir el dispositivo</option>
                 <option value="light">Claro</option>
@@ -2406,7 +2468,7 @@ function SettingsView({
           <div className="row g-3">
             <div className="col-md-3">
               <label className="form-label">Impuesto</label>
-              <select className="form-select" name="tax_name" defaultValue={settings.tax?.name ?? "IVA"}>
+              <select className="form-select" name="tax_name" value={String(settingsDraft.tax_name)} onChange={(event) => setDraftValue("tax_name", event.target.value)}>
                 <option>IVA</option>
                 <option>GST</option>
                 <option>Sin impuesto</option>
@@ -2415,27 +2477,27 @@ function SettingsView({
             <div className="col-md-3">
               <label className="form-label">Porcentaje</label>
               <div className="input-group">
-                <input className="form-control" name="tax_rate" defaultValue={settings.tax?.rate ?? 21} />
+                <input className="form-control" name="tax_rate" value={String(settingsDraft.tax_rate)} onChange={(event) => setDraftValue("tax_rate", event.target.value)} />
                 <span className="input-group-text">%</span>
               </div>
             </div>
             <div className="col-md-3">
               <label className="form-label">Formato de recibo</label>
-              <select className="form-select" name="receipt_format" defaultValue={settings.tax?.receipt_format ?? "Clásico profesional"}>
+              <select className="form-select" name="receipt_format" value={String(settingsDraft.receipt_format)} onChange={(event) => setDraftValue("receipt_format", event.target.value)}>
                 <option>Clásico profesional</option>
                 <option>Compacto</option>
               </select>
             </div>
             <div className="col-md-3">
               <label className="form-label">Formato de contrato</label>
-              <select className="form-select" name="contract_format" defaultValue={settings.documents?.contract_format ?? "professional"}>
+              <select className="form-select" name="contract_format" value={String(settingsDraft.contract_format)} onChange={(event) => setDraftValue("contract_format", event.target.value)}>
                 <option value="professional">Profesional detallado</option>
                 <option value="compact">Compacto</option>
               </select>
             </div>
             <div className="col-12">
               <label className="form-label">Pie de página del contrato</label>
-              <input className="form-control" name="contract_footer" defaultValue={settings.documents?.footer_text ?? "Documento generado por Rentora"} maxLength={160} />
+              <input className="form-control" name="contract_footer" value={String(settingsDraft.contract_footer)} onChange={(event) => setDraftValue("contract_footer", event.target.value)} maxLength={160} />
             </div>
           </div>
         </article>
@@ -2444,42 +2506,42 @@ function SettingsView({
           <div className="settings-choice-grid">
             <fieldset>
               <legend>Métodos de pago</legend>
-              <label><input name="payment_bank_transfer" type="checkbox" defaultChecked={(settings.payments?.methods ?? ["bank_transfer", "card"]).includes("bank_transfer")} /> Transferencia bancaria</label>
-              <label><input name="payment_card" type="checkbox" defaultChecked={(settings.payments?.methods ?? ["bank_transfer", "card"]).includes("card")} /> Tarjeta</label>
-              <label><input name="payment_direct_debit" type="checkbox" defaultChecked={settings.payments?.methods?.includes("direct_debit") ?? false} /> Domiciliación</label>
-              <label><input name="payment_cash" type="checkbox" defaultChecked={settings.payments?.methods?.includes("cash") ?? false} /> Efectivo</label>
+              <label><input name="payment_bank_transfer" type="checkbox" checked={settingsDraft.payment_bank_transfer === true} onChange={(event) => setDraftValue("payment_bank_transfer", event.target.checked)} /> Transferencia bancaria</label>
+              <label><input name="payment_card" type="checkbox" checked={settingsDraft.payment_card === true} onChange={(event) => setDraftValue("payment_card", event.target.checked)} /> Tarjeta</label>
+              <label><input name="payment_direct_debit" type="checkbox" checked={settingsDraft.payment_direct_debit === true} onChange={(event) => setDraftValue("payment_direct_debit", event.target.checked)} /> Domiciliación</label>
+              <label><input name="payment_cash" type="checkbox" checked={settingsDraft.payment_cash === true} onChange={(event) => setDraftValue("payment_cash", event.target.checked)} /> Efectivo</label>
             </fieldset>
             <fieldset>
               <legend>Automatización</legend>
-              <label><input name="automatic_payments" type="checkbox" defaultChecked={settings.payments?.automatic_payments ?? false} /> Permitir cobros automáticos</label>
-              <label><input name="due_reminders" type="checkbox" defaultChecked={settings.payments?.due_reminders ?? true} /> Recordatorios de vencimiento</label>
+              <label><input name="automatic_payments" type="checkbox" checked={settingsDraft.automatic_payments === true} onChange={(event) => setDraftValue("automatic_payments", event.target.checked)} /> Permitir cobros automáticos</label>
+              <label><input name="due_reminders" type="checkbox" checked={settingsDraft.due_reminders === true} onChange={(event) => setDraftValue("due_reminders", event.target.checked)} /> Recordatorios de vencimiento</label>
             </fieldset>
           </div>
           <div className="row g-3 mt-1">
             <div className="col-lg-6">
               <fieldset className="h-100">
                 <legend>Stripe</legend>
-                <label><input name="stripe_enabled" type="checkbox" defaultChecked={settings.payments?.gateways?.stripe?.enabled ?? false} /> Activar Stripe para pagos en línea</label>
+                <label><input name="stripe_enabled" type="checkbox" checked={settingsDraft.stripe_enabled === true} onChange={(event) => setDraftValue("stripe_enabled", event.target.checked)} /> Activar Stripe para pagos en línea</label>
                 <p className="settings-help mb-3">Requiere que el método Tarjeta esté activo. Las claves privadas se guardan cifradas.</p>
                 <label className="form-label">Clave publicable</label>
-                <input className="form-control mb-2" name="stripe_publishable_key" autoComplete="off" defaultValue={settings.payments?.gateways?.stripe?.publishable_key ?? ""} placeholder="pk_test_… o pk_live_…" />
+                <input className="form-control mb-2" name="stripe_publishable_key" autoComplete="off" value={String(settingsDraft.stripe_publishable_key)} onChange={(event) => setDraftValue("stripe_publishable_key", event.target.value)} placeholder="pk_test_… o pk_live_…" />
                 <label className="form-label">Clave secreta</label>
-                <input className="form-control mb-2" name="stripe_secret_key" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.stripe?.secret_key_configured ? "Configurada · escribe una nueva para reemplazarla" : "sk_test_… o sk_live_…"} />
+                <input className="form-control mb-2" name="stripe_secret_key" type="password" autoComplete="new-password" value={String(settingsDraft.stripe_secret_key)} onChange={(event) => setDraftValue("stripe_secret_key", event.target.value)} placeholder={settings.payments?.gateways?.stripe?.secret_key_configured ? "Configurada · escribe una nueva para reemplazarla" : "sk_test_… o sk_live_…"} />
                 <label className="form-label">Secreto del webhook</label>
-                <input className="form-control" name="stripe_webhook_secret" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.stripe?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "whsec_…"} />
+                <input className="form-control" name="stripe_webhook_secret" type="password" autoComplete="new-password" value={String(settingsDraft.stripe_webhook_secret)} onChange={(event) => setDraftValue("stripe_webhook_secret", event.target.value)} placeholder={settings.payments?.gateways?.stripe?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "whsec_…"} />
               </fieldset>
             </div>
             <div className="col-lg-6">
               <fieldset className="h-100">
                 <legend>Mercado Pago</legend>
-                <label><input name="mercado_pago_enabled" type="checkbox" defaultChecked={settings.payments?.gateways?.mercado_pago?.enabled ?? false} /> Activar Mercado Pago para pagos en línea</label>
+                <label><input name="mercado_pago_enabled" type="checkbox" checked={settingsDraft.mercado_pago_enabled === true} onChange={(event) => setDraftValue("mercado_pago_enabled", event.target.checked)} /> Activar Mercado Pago para pagos en línea</label>
                 <p className="settings-help mb-3">Requiere que el método Tarjeta esté activo. Compatible con cuentas de prueba y producción.</p>
                 <label className="form-label">Public key</label>
-                <input className="form-control mb-2" name="mercado_pago_public_key" autoComplete="off" defaultValue={settings.payments?.gateways?.mercado_pago?.public_key ?? ""} placeholder="TEST-… o APP_USR-…" />
+                <input className="form-control mb-2" name="mercado_pago_public_key" autoComplete="off" value={String(settingsDraft.mercado_pago_public_key)} onChange={(event) => setDraftValue("mercado_pago_public_key", event.target.value)} placeholder="TEST-… o APP_USR-…" />
                 <label className="form-label">Access token</label>
-                <input className="form-control mb-2" name="mercado_pago_access_token" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.mercado_pago?.access_token_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "TEST-… o APP_USR-…"} />
+                <input className="form-control mb-2" name="mercado_pago_access_token" type="password" autoComplete="new-password" value={String(settingsDraft.mercado_pago_access_token)} onChange={(event) => setDraftValue("mercado_pago_access_token", event.target.value)} placeholder={settings.payments?.gateways?.mercado_pago?.access_token_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "TEST-… o APP_USR-…"} />
                 <label className="form-label">Secreto del webhook</label>
-                <input className="form-control" name="mercado_pago_webhook_secret" type="password" autoComplete="new-password" placeholder={settings.payments?.gateways?.mercado_pago?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "Secreto de firma"} />
+                <input className="form-control" name="mercado_pago_webhook_secret" type="password" autoComplete="new-password" value={String(settingsDraft.mercado_pago_webhook_secret)} onChange={(event) => setDraftValue("mercado_pago_webhook_secret", event.target.value)} placeholder={settings.payments?.gateways?.mercado_pago?.webhook_secret_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "Secreto de firma"} />
               </fieldset>
             </div>
           </div>
@@ -2487,24 +2549,24 @@ function SettingsView({
         <article className="settings-section" id="settings-notifications">
           <div className="settings-heading"><div><h3>Notificaciones</h3><p>Controla los canales de comunicación y sus límites.</p></div></div>
           <div className="row g-3 align-items-end">
-            <div className="col-md-3 settings-check"><label><input name="notification_email" type="checkbox" defaultChecked={settings.notifications?.email_enabled ?? true} /> Email</label></div>
-            <div className="col-md-3 settings-check"><label><input name="notification_whatsapp" type="checkbox" defaultChecked={settings.notifications?.whatsapp_enabled ?? false} /> WhatsApp</label></div>
-            <div className="col-md-3"><label className="form-label">Límite mensual</label><input className="form-control" name="notification_limit" type="number" min="0" max="1000000" defaultValue={settings.notifications?.monthly_limit ?? 500} /></div>
-            <div className="col-md-3"><label className="form-label">Renta: avisar antes</label><div className="input-group"><input className="form-control" name="overdue_notice_days" type="number" min="0" max="90" defaultValue={settings.notifications?.overdue_notice_days ?? 3} /><span className="input-group-text">días</span></div></div>
-            <div className="col-md-6 settings-check"><label><input name="lease_expiry_enabled" type="checkbox" defaultChecked={settings.notifications?.lease_expiry_enabled ?? true} /> Avisar vencimiento de contrato al propietario y al inquilino</label></div>
-            <div className="col-md-3"><label className="form-label">Contrato: avisar antes</label><div className="input-group"><input className="form-control" name="lease_expiry_notice_days" type="number" min="0" max="365" defaultValue={settings.notifications?.lease_expiry_notice_days ?? 30} /><span className="input-group-text">días</span></div></div>
+            <div className="col-md-3 settings-check"><label><input name="notification_email" type="checkbox" checked={settingsDraft.notification_email === true} onChange={(event) => setDraftValue("notification_email", event.target.checked)} /> Email</label></div>
+            <div className="col-md-3 settings-check"><label><input name="notification_whatsapp" type="checkbox" checked={settingsDraft.notification_whatsapp === true} onChange={(event) => setDraftValue("notification_whatsapp", event.target.checked)} /> WhatsApp</label></div>
+            <div className="col-md-3"><label className="form-label">Límite mensual</label><input className="form-control" name="notification_limit" type="number" min="0" max="1000000" value={String(settingsDraft.notification_limit)} onChange={(event) => setDraftValue("notification_limit", event.target.value)} /></div>
+            <div className="col-md-3"><label className="form-label">Renta: avisar antes</label><div className="input-group"><input className="form-control" name="overdue_notice_days" type="number" min="0" max="90" value={String(settingsDraft.overdue_notice_days)} onChange={(event) => setDraftValue("overdue_notice_days", event.target.value)} /><span className="input-group-text">días</span></div></div>
+            <div className="col-md-6 settings-check"><label><input name="lease_expiry_enabled" type="checkbox" checked={settingsDraft.lease_expiry_enabled === true} onChange={(event) => setDraftValue("lease_expiry_enabled", event.target.checked)} /> Avisar vencimiento de contrato al propietario y al inquilino</label></div>
+            <div className="col-md-3"><label className="form-label">Contrato: avisar antes</label><div className="input-group"><input className="form-control" name="lease_expiry_notice_days" type="number" min="0" max="365" value={String(settingsDraft.lease_expiry_notice_days)} onChange={(event) => setDraftValue("lease_expiry_notice_days", event.target.value)} /><span className="input-group-text">días</span></div></div>
           </div>
         </article>
         <article className="settings-section" id="settings-templates">
           <div className="settings-heading"><div><h3>Plantillas de comunicación</h3><p>Personaliza los mensajes de renta y vencimiento de contrato.</p></div></div>
           <div className="row g-3">
-            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="rent_reminder_subject" maxLength={160} defaultValue={settings.templates?.rent_reminder_subject ?? "Recordatorio de renta"} /></div>
-            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="rent_reminder_email" maxLength={4000} defaultValue={settings.templates?.rent_reminder_email ?? "Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}."} /></div>
-            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="rent_reminder_whatsapp" maxLength={1600} defaultValue={settings.templates?.rent_reminder_whatsapp ?? "Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}."} /></div>
+            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="rent_reminder_subject" maxLength={160} value={String(settingsDraft.rent_reminder_subject)} onChange={(event) => setDraftValue("rent_reminder_subject", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="rent_reminder_email" maxLength={4000} value={String(settingsDraft.rent_reminder_email)} onChange={(event) => setDraftValue("rent_reminder_email", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="rent_reminder_whatsapp" maxLength={1600} value={String(settingsDraft.rent_reminder_whatsapp)} onChange={(event) => setDraftValue("rent_reminder_whatsapp", event.target.value)} /></div>
             <div className="col-12"><hr /><strong className="settings-template-title">Vencimiento de contrato</strong></div>
-            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="lease_expiry_subject" maxLength={160} defaultValue={settings.templates?.lease_expiry_subject ?? "Contrato próximo a vencer"} /></div>
-            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="lease_expiry_email" maxLength={4000} defaultValue={settings.templates?.lease_expiry_email ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}. Quedan {{dias_restantes}} días para gestionarlo."} /></div>
-            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="lease_expiry_whatsapp" maxLength={1600} defaultValue={settings.templates?.lease_expiry_whatsapp ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}."} /></div>
+            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="lease_expiry_subject" maxLength={160} value={String(settingsDraft.lease_expiry_subject)} onChange={(event) => setDraftValue("lease_expiry_subject", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="lease_expiry_email" maxLength={4000} value={String(settingsDraft.lease_expiry_email)} onChange={(event) => setDraftValue("lease_expiry_email", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="lease_expiry_whatsapp" maxLength={1600} value={String(settingsDraft.lease_expiry_whatsapp)} onChange={(event) => setDraftValue("lease_expiry_whatsapp", event.target.value)} /></div>
             <div className="col-12"><small className="settings-help">Variables disponibles: {"{{destinatario}}"}, {"{{inquilino}}"}, {"{{importe}}"}, {"{{propiedad}}"}, {"{{fecha_vencimiento}}"} y {"{{dias_restantes}}"}.</small></div>
           </div>
         </article>
@@ -2660,8 +2722,7 @@ export default function RentalDashboard({
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
-    const preferredTheme = globalSettings.appearance?.theme;
-    if (!preferredTheme) return;
+    const preferredTheme = globalSettings.appearance?.theme ?? "light";
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => setDark(preferredTheme === "dark" || (preferredTheme === "system" && media.matches));
     const frame = window.requestAnimationFrame(applyTheme);

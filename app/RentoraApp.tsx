@@ -319,8 +319,12 @@ export default function RentoraApp() {
       user: { ...session.user, organization: result.data.organization },
     });
     setGlobalSettings(result.data.settings);
-    const audits = await getAuditLogs(session.access_token);
-    setAuditLogs(audits.data);
+    try {
+      const audits = await getAuditLogs(session.access_token);
+      setAuditLogs(audits.data);
+    } catch {
+      // La configuración ya se guardó; una actualización secundaria no debe reportarla como fallida.
+    }
   };
 
   const handleCreateExpense = async (payload: ExpensePayload) => {
