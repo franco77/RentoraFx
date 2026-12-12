@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Organization;
+use App\Models\Payment;
 use App\Models\Property;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\ReceiptPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 class ReceiptPdfApiTest extends TestCase
@@ -46,6 +49,31 @@ class ReceiptPdfApiTest extends TestCase
         $this->withToken($this->token($organization, $otherTenant))
             ->getJson("/api/v1/invoices/{$invoice->id}/receipt.pdf")
             ->assertNotFound();
+    }
+
+    public function test_receipt_explains_cancelled_and_overpaid_invoices(): void
+    {
+        [$organization, , $invoice] = $this->setupInvoice();
+        $html = '';
+        View::creator('pdf.receipt', function ($view) use (&$html) {
+            $html = view()->file(resource_path('views/pdf/receipt.blade.php'), $view->getData())->render();
+        });
+        $render = fn () => app(ReceiptPdfService::class)->render($invoice->fresh(), $organization);
+
+        $render();
+        $this->assertStringContainsString('El plazo de pago venció el 05/09/2026. Queda un saldo de 1.512,50 EUR.', $html);
+        $this->assertStringNotContainsString('a devolver', $html);
+
+        $invoice->update(['status' => 'cancelled', 'subtotal_minor' => 0, 'tax_minor' => 0, 'total_minor' => 0, 'balance_minor' => 0]);
+        $render();
+        $this->assertStringContainsString('Este recibo está anulado', $html);
+        $this->assertStringNotContainsString('completamente pagado', $html);
+
+        // Pagado entero y rebajado después con una nota de crédito.
+        $invoice->update(['status' => 'paid', 'total_minor' => 100000]);
+        Payment::create(['organization_id' => $organization->id, 'invoice_id' => $invoice->id, 'amount_minor' => 151250, 'currency' => 'EUR', 'method' => 'cash', 'status' => 'succeeded', 'paid_at' => '2026-09-03 10:00:00']);
+        $render();
+        $this->assertMatchesRegularExpression('/Pagado de más, a devolver.*512,50 EUR/', $html);
     }
 
     private function setupInvoice(): array

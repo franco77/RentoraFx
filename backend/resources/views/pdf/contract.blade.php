@@ -4,30 +4,10 @@
     <meta charset="utf-8">
     <title>{{ $title }} {{ $lease->code }}</title>
     <style>
-        /* Un solo flujo: el documento ocupa las páginas que pide su texto, sin saltos forzados. */
-        @page { margin: 36pt 46pt 52pt; }
-        body { margin: 0; color: #1f2533; font-family: "DejaVu Sans", sans-serif; font-size: 8pt; line-height: 1.4; }
-        p, h1, h2, h3 { margin: 0; }
-        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        td { padding: 0; vertical-align: top; }
-        footer { position: fixed; right: 0; bottom: -30pt; left: 0; height: 20pt; padding-top: 5pt; border-top: .5pt solid #cfd4de; color: #5d667a; font-size: 6.5pt; line-height: 1.3; }
-        footer div { width: 82%; }
-        .muted { color: #5d667a; }
-        .letterhead { padding-bottom: 7pt; border-bottom: 1.5pt solid {{ $accent }}; }
-        .letterhead td { vertical-align: bottom; }
-        .letterhead .reference { width: 34%; text-align: right; }
-        .letterhead img { max-width: 110pt; max-height: 30pt; margin-bottom: 3pt; }
-        .letterhead strong { color: #141824; font-size: 9pt; }
-        .letterhead .muted { font-size: 7pt; }
-        h1 { margin: 13pt 0 10pt; color: #141824; font-size: 15pt; line-height: 1.2; }
-        .facts td { padding: 5pt 8pt 6pt; border: .5pt solid #cfd4de; }
-        .facts .label { color: #5d667a; font-size: 7pt; }
-        .facts strong { color: #141824; font-size: 8.5pt; }
-        h2 { margin: 14pt 0 6pt; color: #141824; font-size: 10pt; line-height: 1.2; page-break-after: avoid; }
+        @include('pdf.partials.styles')
         .clause { margin-bottom: 6pt; }
         .clause.whole { page-break-inside: avoid; }
         .clause h3 { color: #141824; font-size: 8pt; page-break-after: avoid; }
-        .text { white-space: pre-line; }
         .signatures { margin-top: 14pt; page-break-inside: avoid; }
         .signatures h2 { margin-top: 0; }
         .signatures table { margin-top: 10pt; }
@@ -50,29 +30,14 @@
     </style>
 </head>
 <body class="{{ $contractFormat === 'compact' ? 'compact' : 'professional' }}">
-<footer><div>{{ $lease->code }} · {{ $footerText }} · Generado el {{ $generatedAt }}</div></footer>
+@include('pdf.partials.letterhead', ['reference' => $lease->code, 'status' => "Estado: {$statusLabel}"])
 
 <main>
-    <div class="letterhead"><table><tr>
-        <td>
-            @if ($logoDataUrl)<img src="{{ $logoDataUrl }}" alt="Logo"><br>@endif
-            <strong>{{ $organization->name }}</strong>
-            <div class="muted">{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</div>
-        </td>
-        <td class="reference"><strong>{{ $lease->code }}</strong><div class="muted">Estado: {{ $statusLabel }}</div></td>
-    </tr></table></div>
-
-    <h1>{{ $title }}</h1>
-
     <table class="facts">
         <tr>
             @foreach (['Arrendador' => $landlord, 'Inquilino' => $customer] as $role => $party)
             <td colspan="3">
-                <div class="label">{{ $role }}</div>
-                <strong>{{ $party['name'] }}</strong>
-                @if ($party['tax_id'])<div>{{ $idLabel }}: {{ $party['tax_id'] }}</div>@endif
-                @if ($party['address'])<div>{{ $party['address'] }}</div>@endif
-                @if ($party['email'] || $party['phone'])<div>{{ collect([$party['email'], $party['phone']])->filter()->join(' · ') }}</div>@endif
+                @include('pdf.partials.party')
             </td>
             @endforeach
         </tr>

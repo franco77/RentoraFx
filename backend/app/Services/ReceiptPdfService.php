@@ -5,11 +5,10 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\Organization;
 use App\Support\Money;
+use App\Support\PdfLayout;
 use App\Support\Taxes;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 class ReceiptPdfService
 {
@@ -23,16 +22,6 @@ class ReceiptPdfService
             'payments' => fn ($query) => $query->where('status', 'succeeded')->orderBy('paid_at'),
         ]);
 
-        $accent = data_get($settings, 'appearance.accent', '#3874ff');
-        if (! is_string($accent) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $accent)) {
-            $accent = '#3874ff';
-        }
-
-        $logoDataUrl = data_get($settings, 'appearance.logo_data_url');
-        if (! is_string($logoDataUrl) || strlen($logoDataUrl) > 3 * 1024 * 1024 || ! preg_match('#^data:image/(png|jpe?g|webp);base64,#', $logoDataUrl)) {
-            $logoDataUrl = null;
-        }
-
         $payments = $invoice->payments->where('status', 'succeeded')->values();
         $charges = $invoice->lines()->where('type', '!=', 'late_fee')->get();
         $paidMinor = $payments->sum('amount_minor');
@@ -40,7 +29,7 @@ class ReceiptPdfService
         // Un documento emitido conserva su título y sus textos aunque cambie la configuración.
         $document = data_get($invoice->fiscal_snapshot, 'document', []);
 
-        return Pdf::loadView('pdf.receipt', [
+        return PdfLayout::render('pdf.receipt', [
             'invoice' => $invoice,
             'organization' => $organization,
             'issuer' => $parties['issuer'],
@@ -50,9 +39,6 @@ class ReceiptPdfService
             'legalNote' => data_get($invoice->fiscal_snapshot, 'legal_note'),
             'legalText' => data_get($document, 'legal_text'),
             'property' => $invoice->lease->property,
-            'accent' => $accent,
-            'logoDataUrl' => $logoDataUrl,
-            'footerText' => Str::limit((string) data_get($settings, 'documents.footer_text', 'Documento generado por Rentora'), 160, ''),
             'taxes' => $this->taxes($invoice, $charges, (string) (data_get($settings, 'tax.name') ?: 'Impuesto')),
             'charges' => $charges->map(fn ($line) => [
                 'description' => $line->description,
@@ -64,6 +50,8 @@ class ReceiptPdfService
             'total' => $this->money((int) $invoice->total_minor, $invoice->currency),
             'paid' => $this->money((int) $paidMinor, $invoice->currency),
             'balance' => $this->money((int) $invoice->balance_minor, $invoice->currency),
+            // Una nota de crédito posterior al pago puede dejar el total por debajo de lo cobrado.
+            'overpaid' => $paidMinor > $invoice->total_minor ? $this->money((int) ($paidMinor - $invoice->total_minor), $invoice->currency) : null,
             'period' => $invoice->period->format('m/Y'),
             'issuedAt' => $invoice->issued_at->format('d/m/Y'),
             'dueAt' => $invoice->due_at->format('d/m/Y'),
@@ -71,7 +59,7 @@ class ReceiptPdfService
             'statusLabel' => $this->statusLabel($invoice->status),
             'statusClass' => $this->statusClass($invoice->status),
             'payments' => $payments,
-        ])->setPaper('a4');
+        ], $settings);
     }
 
     /** Un renglón por impuesto y porcentaje. Los recibos antiguos solo guardaban el total. */
@@ -111,8 +99,7 @@ class ReceiptPdfService
         return match ($status) {
             'paid' => 'paid',
             'overdue' => 'overdue',
-            'cancelled' => 'cancelled',
-            default => 'pending',
+            default => 'muted',
         };
     }
 }

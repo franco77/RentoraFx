@@ -2,44 +2,67 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Liquidación {{ $period }}</title>
+    <title>Liquidación de {{ $period }}</title>
     <style>
-        @page { margin: 40px 42px; }
-        body { color: #1d2939; font-family: "DejaVu Sans", sans-serif; font-size: 10px; line-height: 1.45; }
-        h1 { margin: 18px 0 2px; font-size: 22px; } h2 { margin: 22px 0 6px; font-size: 12px; } p { margin: 0; color: #667085; }
-        table { width: 100%; border-collapse: collapse; } th { padding: 6px 8px; background: #eef2f7; color: #475467; font-size: 8px; text-align: left; }
-        td { padding: 6px 8px; border-bottom: 1px solid #e4e7ec; } .right { text-align: right; } .total td { border-top: 2px solid #344054; border-bottom: 0; font-size: 12px; font-weight: bold; }
-        .note { margin-top: 26px; font-size: 8px; }
+        @include('pdf.partials.styles')
+        .facts .net { font-size: 12pt; }
+        .whole { page-break-inside: avoid; }
+        .movements { table-layout: fixed; }
+        .movements .date { width: 15%; }
+        .movements .amount { width: 24%; }
+        .note { margin-top: 14pt; color: #5d667a; font-size: 7pt; }
     </style>
 </head>
 <body>
-    <strong>{{ $organization->name }}</strong>
-    <h1>Liquidación de {{ $period }}</h1>
-    <p>{{ $statement['owner']['name'] }}</p>
+@include('pdf.partials.letterhead', ['title' => 'Liquidación al propietario', 'reference' => \Illuminate\Support\Str::ucfirst($period)])
+
+<main>
+    <table class="facts"><tr>
+        <td colspan="2"><div class="label">Propietario</div><strong>{{ $statement['owner']['name'] }}</strong><div>{{ $statement['owner']['email'] }}</div></td>
+        <td><div class="label">Total a liquidar</div><strong class="net">{{ $money($statement['totals']['net_minor']) }}</strong></td>
+    </tr></table>
 
     <h2>Resumen</h2>
-    <table>
-        <thead><tr><th>Inmueble</th><th class="right">Cobrado</th><th class="right">Comisión</th><th class="right">Gastos</th><th class="right">A liquidar</th></tr></thead>
+    <table class="lines">
+        <thead><tr><th>Inmueble</th><th class="amount">Cobrado</th><th class="amount">Comisión</th><th class="amount">Gastos</th><th class="amount">A liquidar</th></tr></thead>
         <tbody>
-        @foreach ($statement['properties'] as $property)
-            <tr><td>{{ $property['name'] }}</td><td class="right">{{ $money($property['income_minor']) }}</td><td class="right">{{ $money(-$property['fee_minor']) }}<br>({{ number_format($property['fee_percent'], 2, ',', '.') }}%)</td><td class="right">{{ $money(-$property['expenses_minor']) }}</td><td class="right">{{ $money($property['net_minor']) }}</td></tr>
-        @endforeach
-            <tr class="total"><td>Total</td><td class="right">{{ $money($statement['totals']['income_minor']) }}</td><td class="right">{{ $money(-$statement['totals']['fee_minor']) }}</td><td class="right">{{ $money(-$statement['totals']['expenses_minor']) }}</td><td class="right">{{ $money($statement['totals']['net_minor']) }}</td></tr>
+        @forelse ($statement['properties'] as $property)
+            <tr>
+                <td>{{ $property['name'] }}</td>
+                <td class="amount">{{ $money($property['income_minor']) }}</td>
+                <td class="amount">{{ $money(-$property['fee_minor']) }}@if ($property['fee_percent'] > 0)<div class="muted">{{ \App\Support\Taxes::rate($property['fee_percent']) }} %</div>@endif</td>
+                <td class="amount">{{ $money(-$property['expenses_minor']) }}</td>
+                <td class="amount">{{ $money($property['net_minor']) }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5">No hay inmuebles en este período.</td></tr>
+        @endforelse
+            <tr class="total">
+                <td>Total</td>
+                <td class="amount">{{ $money($statement['totals']['income_minor']) }}</td>
+                <td class="amount">{{ $money(-$statement['totals']['fee_minor']) }}</td>
+                <td class="amount">{{ $money(-$statement['totals']['expenses_minor']) }}</td>
+                <td class="amount">{{ $money($statement['totals']['net_minor']) }}</td>
+            </tr>
         </tbody>
     </table>
 
     @foreach ($statement['properties'] as $property)
         @continue($property['movements'] === [])
+        {{-- Un inmueble con pocos movimientos no se separa de su título al cambiar de página. --}}
+        <section class="{{ count($property['movements']) <= 12 ? 'whole' : '' }}">
         <h2>{{ $property['name'] }}</h2>
-        <table>
-            <thead><tr><th>Fecha</th><th>Concepto</th><th class="right">Importe</th></tr></thead>
+        <table class="lines movements">
+            <thead><tr><th class="date">Fecha</th><th>Concepto</th><th class="amount">Importe</th></tr></thead>
             <tbody>
             @foreach ($property['movements'] as $movement)
-                <tr><td>{{ \Carbon\Carbon::parse($movement['date'])->format('d/m/Y') }}</td><td>{{ $movement['description'] }}</td><td class="right">{{ $money($movement['amount_minor']) }}</td></tr>
+                <tr><td>{{ \Carbon\Carbon::parse($movement['date'])->format('d/m/Y') }}</td><td>{{ $movement['description'] }}</td><td class="amount">{{ $money($movement['amount_minor']) }}</td></tr>
             @endforeach
             </tbody>
         </table>
+        </section>
     @endforeach
     <p class="note">Calculada sobre los pagos recibidos y los gastos con fecha del mes. Los depósitos no se incluyen porque no son ingresos.</p>
+</main>
 </body>
 </html>

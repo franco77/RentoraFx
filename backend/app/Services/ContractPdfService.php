@@ -6,10 +6,9 @@ use App\Models\Lease;
 use App\Models\Organization;
 use App\Support\ContractClauses;
 use App\Support\Money;
+use App\Support\PdfLayout;
 use App\Support\Taxes;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
-use Illuminate\Support\Str;
 
 class ContractPdfService
 {
@@ -23,23 +22,13 @@ class ContractPdfService
             'taxProfile',
         ]);
 
-        $accent = data_get($settings, 'appearance.accent', '#3874ff');
-        if (! is_string($accent) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $accent)) {
-            $accent = '#3874ff';
-        }
-
-        $logoDataUrl = data_get($settings, 'appearance.logo_data_url');
-        if (! is_string($logoDataUrl) || strlen($logoDataUrl) > 3 * 1024 * 1024 || ! preg_match('#^data:image/(png|jpe?g|webp);base64,#', $logoDataUrl)) {
-            $logoDataUrl = null;
-        }
-
         $template = ContractTemplateResolver::for($lease);
         $owner = $lease->property->owner;
         $landlord = $owner ? $this->identity->person($owner) : ['name' => $organization->legal_name ?: $organization->name, 'tax_id' => $organization->tax_id, 'address' => $organization->address, 'email' => null, 'phone' => $organization->phone];
         $customer = $this->identity->person($lease->tenant);
         $values = $this->variables($lease, $landlord, $customer);
 
-        $pdf = Pdf::loadView('pdf.contract', [
+        return PdfLayout::render('pdf.contract', [
             'lease' => $lease,
             'organization' => $organization,
             'landlord' => $landlord,
@@ -48,10 +37,7 @@ class ContractPdfService
             'title' => $template['title'],
             'usesBuiltInText' => $template['built_in'] ?? false,
             'clauses' => array_map(fn (array $clause) => array_map(fn (string $text) => ContractClauses::fill($text, $values), $clause), $template['clauses']),
-            'accent' => $accent,
-            'logoDataUrl' => $logoDataUrl,
             'contractFormat' => data_get($settings, 'documents.contract_format', 'professional'),
-            'footerText' => Str::limit((string) data_get($settings, 'documents.footer_text', 'Documento generado por Rentora'), 160, ''),
             'countryName' => $this->countryName($lease->property->country),
             'monthlyRent' => $this->money($lease->rentFor($lease->start_date), $lease->currency),
             'deposit' => $this->money((int) $lease->deposit_minor, $lease->currency),
@@ -59,18 +45,7 @@ class ContractPdfService
             'endDate' => ($lease->original_end_date ?? $lease->end_date)->format('d/m/Y'),
             'generatedAt' => now($organization->timezone)->format('d/m/Y H:i'),
             'statusLabel' => $this->statusLabel($lease->status),
-        ])->setPaper('a4');
-
-        $pdf->render();
-        $domPdf = $pdf->getDomPDF();
-        $font = $domPdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
-        $canvas = $domPdf->getCanvas();
-        $pages = $canvas->get_page_count();
-        $width = $domPdf->getFontMetrics()->getTextWidth("Página {$pages} de {$pages}", $font, 6.5);
-        // En la línea del pie, alineado con el margen derecho de la plantilla (46 pt).
-        $canvas->page_text($canvas->get_width() - 46 - $width, $canvas->get_height() - 41, 'Página {PAGE_NUM} de {PAGE_COUNT}', $font, 6.5, [0.36, 0.4, 0.48]);
-
-        return $pdf;
+        ], $settings);
     }
 
     private function money(int $minor, string $currency): string
