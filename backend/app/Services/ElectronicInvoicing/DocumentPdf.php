@@ -5,29 +5,28 @@ namespace App\Services\ElectronicInvoicing;
 use App\Models\ElectronicDocument;
 use App\Models\SystemSetting;
 use App\Support\Money;
+use App\Support\PdfLayout;
 use App\Support\Taxes;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
 use Illuminate\Support\Collection;
 
-/** Versión legible de una factura o nota de crédito, hecha solo con lo que se guardó al emitirla. */
+/** Versión legible de una factura o nota de crédito, hecha solo con lo que se guardó al emitirla. El logo y el color son los actuales. */
 class DocumentPdf
 {
     public function render(ElectronicDocument $record): DomPdfWrapper
     {
         $document = $record->payload;
         $money = fn (int $minor) => Money::format($minor, $record->currency);
-        $accent = data_get(SystemSetting::query()->where('organization_id', $record->organization_id)->where('key', 'appearance')->first()?->value, 'accent');
+        $appearance = SystemSetting::query()->where('organization_id', $record->organization_id)->where('key', 'appearance')->first()?->value;
         $isCredit = $record->type === 'credit_note';
 
-        return Pdf::loadView('pdf.electronic-document', [
+        return PdfLayout::render('pdf.electronic-document', [
             'record' => $record,
             'document' => $document,
-            'accent' => is_string($accent) && preg_match('/^#[0-9a-fA-F]{6}$/', $accent) ? $accent : '#3874ff',
             'title' => $document['texts']['title'] ?? null ?: ($isCredit ? 'Nota de crédito' : 'Factura'),
             'idLabel' => $document['texts']['id_label'] ?? null ?: 'Identificación fiscal',
             'lines' => array_map(fn (array $line) => ['description' => $line['description'], 'amount' => $money($line['base_minor'])], $document['lines']),
@@ -47,9 +46,14 @@ class DocumentPdf
                 'issued' => null,
                 default => 'Pendiente de aceptación',
             },
+            'statusClass' => match ($record->status) {
+                'accepted' => 'paid',
+                'rejected' => 'overdue',
+                default => 'muted',
+            },
             'qr' => $record->verification_url ? $this->qr($record->verification_url) : null,
             'date' => fn (string $value) => date('d/m/Y', strtotime($value)),
-        ])->setPaper('a4');
+        ], ['appearance' => $appearance]);
     }
 
     private function qr(string $url): string

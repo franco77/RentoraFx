@@ -1,9 +1,9 @@
-<footer><div>{{ $reference }} · {{ $footerText }} · Generado el {{ $generatedAt }}</div></footer>
+<footer><div>{{ $footer ?? "{$reference} · {$footerText} · Generado el {$generatedAt}" }}</div></footer>
 <div class="letterhead"><table><tr>
     <td>
         @if ($logoDataUrl)<img src="{{ $logoDataUrl }}" alt="Logo"><br>@endif
-        <strong>{{ $organization->name }}</strong>
-        <div class="muted">{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</div>
+        <strong>{{ $sender ?? $organization->name }}</strong>
+        @empty($sender)<div class="muted">{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</div>@endempty
     </td>
     <td class="reference"><strong>{{ $reference }}</strong>@isset($status)<div class="{{ $statusClass ?? 'muted' }}">{{ $status }}</div>@endisset</td>
 </tr></table></div>

@@ -28,5 +28,11 @@ h2 { margin: 14pt 0 6pt; color: #141824; font-size: 10pt; line-height: 1.2; page
 .lines td { padding: 4pt 8pt; border-bottom: .5pt solid #cfd4de; }
 .lines tr { page-break-inside: avoid; }
 .lines .total td { border-bottom: 0; color: #141824; font-weight: bold; }
+.charges { margin-top: 14pt; }
+.totals { table-layout: auto; width: 56%; margin: 6pt 0 0 44%; page-break-inside: avoid; }
+.totals td { padding: 3pt 8pt; }
+.totals .due td { padding: 6pt 8pt; border-top: 1.5pt solid {{ $accent }}; color: #141824; font-size: 10pt; font-weight: bold; }
+.totals .balance td { border-top: .5pt solid #cfd4de; font-weight: bold; }
+.note { margin-top: 10pt; color: #5d667a; font-size: 7pt; white-space: pre-line; }
 .paid { color: #137333; }
 .overdue { color: #b42318; }

@@ -5,13 +5,7 @@
     <title>{{ $title }} {{ $invoice->code }}</title>
     <style>
         @include('pdf.partials.styles')
-        .charges { margin-top: 14pt; }
-        .totals { width: 56%; margin: 6pt 0 0 44%; page-break-inside: avoid; }
-        .totals td { padding: 3pt 8pt; }
-        .totals .due td { padding: 6pt 8pt; border-top: 1.5pt solid {{ $accent }}; color: #141824; font-size: 10pt; font-weight: bold; }
-        .totals .balance td { border-top: .5pt solid #cfd4de; font-weight: bold; }
         .message { margin-top: 14pt; }
-        .note { margin-top: 10pt; color: #5d667a; font-size: 7pt; white-space: pre-line; }
     </style>
 </head>
 <body>
