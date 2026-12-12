@@ -29,12 +29,12 @@ class TaxReportController extends Controller
             fwrite($stream, "\xEF\xBB\xBF");
             $write = fn (array $row) => fputcsv($stream, array_map($this->cell(...), $row), ';', '"', '');
             $amount = fn (int $minor) => number_format($minor / 100, 2, ',', '');
-            $write(['Número', 'Fecha', 'Emisor', 'Id. fiscal emisor', 'Cliente', 'Id. fiscal cliente', 'Base', 'Impuestos', 'Retenciones', 'Recargos', 'Total', 'Moneda']);
-            foreach ($rows as ['invoice' => $invoice, 'issuer' => $issuer, 'customer' => $customer]) {
+            $write(['Número', 'Fecha', 'Emisor', 'Id. fiscal emisor', 'Cliente', 'Id. fiscal cliente', 'Base', 'Impuestos', 'Retenciones', 'Recargos', 'Total', 'Moneda', 'Documento', 'Rectifica a']);
+            foreach ($rows as $row) {
                 $write([
-                    $invoice->code, $invoice->issued_at->toDateString(), $issuer['name'], $issuer['tax_id'], $customer['name'], $customer['tax_id'],
-                    $amount($invoice->subtotal_minor), $amount($invoice->tax_minor), $amount(-$invoice->withheld_minor),
-                    $amount($invoice->late_fee_minor), $amount($invoice->total_minor), $invoice->currency,
+                    $row['code'], $row['issued_at'], $row['issuer']['name'], $row['issuer']['tax_id'], $row['customer']['name'], $row['customer']['tax_id'],
+                    $amount($row['base_minor']), $amount($row['added_minor']), $amount(-$row['withheld_minor']),
+                    $amount($row['late_fee_minor']), $amount($row['total_minor']), $row['currency'], $row['kind'], $row['rectifies'],
                 ]);
             }
             fclose($stream);

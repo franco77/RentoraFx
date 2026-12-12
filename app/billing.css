@@ -40,7 +40,7 @@
 .btn-save-property.billing-danger, .btn-save-property.billing-danger:hover { background: #b5203d; }
 
 @media (max-width: 560px) {
-  .billing-form, .billing-figures { grid-template-columns: 1fr; }
+  .billing-form, .billing-figures { grid-template-columns: minmax(0, 1fr); }
   .billing-section, .billing-figures { padding-inline: 16px; }
   .billing-figures-inline { padding-inline: 0; }
   .report-property-table tfoot th, .report-property-table tfoot td { padding-inline: 14px; }
@@ -53,7 +53,7 @@
 .two-factor-setup { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
 /* Siempre sobre blanco: los lectores de QR fallan con el tema oscuro. */
 .two-factor-setup img { border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-.two-factor-secret { margin-bottom: 16px; padding: 9px 11px; display: block; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); font-size: var(--text-sm); line-height: 1.6; user-select: all; }
+.two-factor-secret { overflow-wrap: anywhere; margin-bottom: 16px; padding: 9px 11px; display: block; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); font-size: var(--text-sm); line-height: 1.6; user-select: all; }
 .two-factor-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .two-factor-actions button { display: inline-flex; align-items: center; gap: 6px; }
 .recovery-codes { margin: 0 0 14px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
@@ -147,3 +147,16 @@
   .property-modal-actions:has(.fiscal-delete) { flex-wrap: wrap; }
   .property-modal-actions .fiscal-delete { order: 1; width: 100%; justify-content: center; }
 }
+
+.einv-list { margin: 0; padding: 0; display: grid; gap: 14px; list-style: none; }
+.einv-list li + li { padding-top: 14px; border-top: 1px solid var(--line); }
+.einv-list p { margin: 3px 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.einv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); font-size: var(--text-md); }
+.einv-head b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.einv-code { color: var(--ink); }
+.einv-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.einv-actions .link-button { display: inline-flex; align-items: center; gap: 5px; }
+.einv-result, .billing-confirm:has(#credit-mode) { display: grid; gap: 12px; background: var(--canvas); }
+.einv-issue { margin-top: 14px; }
+.einv-message { max-width: 280px; margin: 4px 0 0 auto; display: block; color: var(--muted); white-space: normal; }
+.einv-blocked { margin: 6px 0 0; padding-left: 18px; }

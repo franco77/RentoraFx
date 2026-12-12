@@ -8,7 +8,8 @@ class AutomationRunMonitor
 {
     /**
      * @template TResult of array
-     * @param callable(): TResult $operation
+     *
+     * @param  callable(): TResult  $operation
      * @return TResult
      */
     public function record(string $task, callable $operation): array
@@ -43,11 +44,11 @@ class AutomationRunMonitor
      * A compact, non-sensitive operational status for the settings screen.
      * Individual task totals remain server-side to avoid cross-organization exposure.
      *
-     * @return array{rent_processing: array<string, mixed>|null, notification_dispatch: array<string, mixed>|null}
+     * @return array{rent_processing: array<string, mixed>|null, notification_dispatch: array<string, mixed>|null, electronic_invoicing: array<string, mixed>|null}
      */
     public function latest(): array
     {
-        return collect(['rent_processing', 'notification_dispatch'])
+        return collect(['rent_processing', 'notification_dispatch', 'electronic_invoicing'])
             ->mapWithKeys(function (string $task): array {
                 $run = AutomationRun::query()->where('task', $task)->latest('started_at')->first();
 

@@ -26,6 +26,7 @@ export type SettingsPayload = {
   };
   settings?: {
     tax?: { name?: string | null; id_label?: string | null; receipt_format?: string };
+    e_invoicing?: { enabled: boolean };
     invoicing?: {
       series?: string | null;
       digits?: number;
@@ -103,6 +104,7 @@ export type SettingsPayload = {
     automation?: {
       rent_processing: AutomationRunStatus | null;
       notification_dispatch: AutomationRunStatus | null;
+      electronic_invoicing: AutomationRunStatus | null;
     };
     templates?: {
       rent_reminder_subject: string;
@@ -119,13 +121,14 @@ export type SettingsPayload = {
 };
 
 export type TaxComponent = { name: string; rate: number; kind: "added" | "withheld" };
-export type TaxProfilePayload = { name: string; components: TaxComponent[]; legal_note: string | null; is_default: boolean; is_active: boolean };
+export type ExemptionCode = "E" | "Z" | "O" | "AE";
+export type TaxProfilePayload = { name: string; components: TaxComponent[]; legal_note: string | null; exemption_code?: ExemptionCode | null; is_default: boolean; is_active: boolean };
 export type TaxProfile = TaxProfilePayload & { id: string };
 export type ContractClause = { title: string; body: string };
 export type ContractTemplatePayload = { name: string; title: string; clauses: ContractClause[]; is_default: boolean };
 export type ContractTemplate = ContractTemplatePayload & { id: string };
 export type ContractTemplateMeta = { variables: Record<string, string>; starter: { title: string; clauses: ContractClause[] } };
-export type LandlordPayload = { legal_name: string | null; tax_id: string | null; billing_address: string | null; invoice_series: string | null };
+export type LandlordPayload = { legal_name: string | null; tax_id: string | null; billing_address: string | null; billing_country: string | null; electronic_address: string | null; invoice_series: string | null };
 export type Landlord = LandlordPayload & { id: string; name: string; email: string };
 export type TaxReportFilters = { from: string; to: string; owner_id?: string };
 export type TaxReport = {
@@ -134,7 +137,50 @@ export type TaxReport = {
   taxes: { currency: string; kind: TaxComponent["kind"] | "none"; name: string; rate: number; base_minor: number; amount_minor: number }[];
   totals: { currency: string; documents: number; base_minor: number; added_minor: number; withheld_minor: number; deductible_minor: number }[];
 };
+export type ElectronicInvoicingPayload = {
+  enabled: boolean;
+  format: "en16931" | "peppol" | "ubl";
+  delivery: "manual" | "api";
+  endpoint: string | null;
+  token?: string;
+  auto_issue: boolean;
+  credit_series: string;
+  exemption_reason: string | null;
+  require_customer_id: boolean;
+  electronic_address: string | null;
+};
+export type ElectronicInvoicingSettings = Omit<ElectronicInvoicingPayload, "token"> & { enabled_on: string | null; token_configured: boolean; secret_configured: boolean; connected: boolean; callback_url: string };
+export type ElectronicDocument = {
+  id: string;
+  invoice_id: string;
+  type: "invoice" | "credit_note";
+  code: string;
+  issued_at: string;
+  reason: string | null;
+  currency: string;
+  total_minor: number;
+  status: "issued" | "queued" | "sent" | "accepted" | "rejected" | "failed";
+  official_id: string | null;
+  verification_url: string | null;
+  message: string | null;
+  invoice?: { id: string; code: string; lease?: { id: string; code: string; tenant?: { id: string; name: string } | null } | null } | null;
+};
+export type ElectronicDocumentPage = { data: ElectronicDocument[]; current_page: number; last_page: number; total: number; can_issue: boolean; pending_invoices: number };
+export type CreditableLine = { line_id: string; description: string; base_minor: number; total_minor: number };
+export type CreditNotePayload = { mode: "full" | "partial" | "replace"; reason: string; lines?: { line_id: string; base_minor: number }[] };
+export type ElectronicResultPayload = { status: "accepted" | "rejected"; official_id: string | null; verification_url: string | null; message: string | null };
 export type FiscalActions = {
+  electronicInvoicing: () => Promise<ElectronicInvoicingSettings>;
+  saveElectronicInvoicing: (payload: ElectronicInvoicingPayload) => Promise<ElectronicInvoicingSettings>;
+  rotateElectronicInvoicingSecret: () => Promise<string>;
+  electronicDocuments: (page: number, status: string) => Promise<ElectronicDocumentPage>;
+  issueElectronicDocument: (invoiceId: string) => Promise<void>;
+  issuePendingDocuments: () => Promise<{ issued: number; blocked: { invoice_id: string; code: string; reason: string }[] }>;
+  creditableLines: (documentId: string) => Promise<CreditableLine[]>;
+  creditElectronicDocument: (documentId: string, payload: CreditNotePayload) => Promise<void>;
+  retryElectronicDocument: (documentId: string) => Promise<void>;
+  recordElectronicResult: (documentId: string, payload: ElectronicResultPayload) => Promise<void>;
+  downloadElectronicDocument: (document: ElectronicDocument, file: "xml" | "pdf") => Promise<void>;
   taxProfiles: () => Promise<TaxProfile[]>;
   saveTaxProfile: (id: string | null, payload: TaxProfilePayload) => Promise<void>;
   deleteTaxProfile: (id: string) => Promise<void>;
@@ -389,6 +435,8 @@ export type ApiTenant = {
   created_at: string;
   legal_name?: string | null;
   billing_address?: string | null;
+  billing_country?: string | null;
+  electronic_address?: string | null;
   profile: {
     document_type?: string | null;
     document_number_masked?: string | null;
@@ -416,6 +464,8 @@ export type TenantPayload = {
   document_number?: string | null;
   legal_name?: string | null;
   billing_address?: string | null;
+  billing_country?: string | null;
+  electronic_address?: string | null;
   preferred_channel: ApiTenant["profile"]["preferred_channel"];
   emergency_contact?: { name?: string; phone?: string } | null;
   notes?: string | null;
@@ -426,6 +476,7 @@ export type ApiInvoice = {
   code: string;
   period: string;
   due_at: string;
+  electronic_documents?: ElectronicDocument[];
   withheld_minor?: number;
   total_minor: number;
   balance_minor: number;
@@ -446,8 +497,9 @@ export type ApiInvoice = {
   }[];
   lines?: {
     id: string;
-    type: "rent" | "late_fee" | InvoiceChargePayload["type"];
+    type: "rent" | "late_fee" | "credit" | InvoiceChargePayload["type"];
     description: string;
+    electronic_document_id?: string | null;
     unit_amount_minor: number;
     tax_rate: string | number;
     taxes?: (TaxComponent & { amount_minor: number })[] | null;
@@ -1445,7 +1497,29 @@ const taxQuery = (filters: TaxReportFilters) => new URLSearchParams(Object.entri
 export function createFiscalActions(token: string): FiscalActions {
   const save = <T>(path: string, id: string | null, payload: object) => request<{ data: T }>(id ? `${path}/${id}` : path, { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, token);
   const remove = async (path: string) => { await request<null>(path, { method: "DELETE" }, token); };
+  const send = async <T>(path: string, method: string, payload?: object) => (await request<{ data: T }>(path, { method, ...(payload ? { body: JSON.stringify(payload) } : {}) }, token)).data;
+  const download = async (path: string, name: string) => {
+    const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+    const url = URL.createObjectURL(await response.blob());
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return {
+    electronicInvoicing: async () => (await request<{ data: ElectronicInvoicingSettings }>("/electronic-invoicing", {}, token)).data,
+    saveElectronicInvoicing: (payload) => send("/electronic-invoicing", "PUT", payload),
+    rotateElectronicInvoicingSecret: async () => (await send<{ secret: string }>("/electronic-invoicing/secret", "POST")).secret,
+    electronicDocuments: (page, status) => request(`/electronic-documents?page=${page}${status ? `&status=${status}` : ""}`, {}, token),
+    issueElectronicDocument: async (id) => { await send(`/invoices/${id}/electronic-document`, "POST"); },
+    issuePendingDocuments: () => send("/electronic-documents/issue-pending", "POST"),
+    creditableLines: async (id) => (await request<{ data: CreditableLine[] }>(`/electronic-documents/${id}/remaining`, {}, token)).data,
+    creditElectronicDocument: async (id, payload) => { await send(`/electronic-documents/${id}/credit-note`, "POST", payload); },
+    retryElectronicDocument: async (id) => { await send(`/electronic-documents/${id}/retry`, "POST"); },
+    recordElectronicResult: async (id, payload) => { await send(`/electronic-documents/${id}/result`, "POST", payload); },
+    downloadElectronicDocument: (document, file) => download(`/electronic-documents/${document.id}/document.${file}`, `${document.code.toLowerCase()}.${file}`),
     taxProfiles: async () => (await request<{ data: TaxProfile[] }>("/tax-profiles", {}, token)).data,
     saveTaxProfile: async (id, payload) => { await save("/tax-profiles", id, payload); },
     deleteTaxProfile: (id) => remove(`/tax-profiles/${id}`),
@@ -1455,16 +1529,7 @@ export function createFiscalActions(token: string): FiscalActions {
     landlords: async () => (await request<{ data: Landlord[] }>("/landlords", {}, token)).data,
     saveLandlord: async (id, payload) => (await save<Landlord>("/landlords", id, payload)).data,
     taxReport: async (filters) => (await request<{ data: TaxReport }>(`/reports/taxes?${taxQuery(filters)}`, {}, token)).data,
-    downloadTaxBook: async (filters) => {
-      const response = await fetch(`${API_BASE_URL}/reports/taxes.csv?${taxQuery(filters)}`, { headers: { Accept: "text/csv", Authorization: `Bearer ${token}` } });
-      if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
-      const url = URL.createObjectURL(await response.blob());
-      const link = window.document.createElement("a");
-      link.href = url;
-      link.download = `impuestos-${filters.from}-a-${filters.to}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    },
+    downloadTaxBook: (filters) => download(`/reports/taxes.csv?${taxQuery(filters)}`, `impuestos-${filters.from}-a-${filters.to}.csv`),
   };
 }
 

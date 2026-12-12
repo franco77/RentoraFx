@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AuditTrail;
+use App\Support\RentalRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class LandlordController extends Controller
             'legal_name' => ['nullable', 'string', 'max:160'],
             'tax_id' => ['nullable', 'string', 'max:80'],
             'billing_address' => ['nullable', 'string', 'max:500'],
+            ...RentalRules::fiscalAddress(),
             'invoice_series' => ['nullable', 'string', 'max:12', 'regex:/^[A-Z0-9]+$/', Rule::unique('users', 'invoice_series')->where('organization_id', $record->organization_id)->ignore($record->id)],
         ]);
         $record->update($data);
@@ -44,6 +46,6 @@ class LandlordController extends Controller
 
     private function payload(User $user): array
     {
-        return $user->only(['id', 'name', 'email', 'legal_name', 'tax_id', 'billing_address', 'invoice_series']);
+        return $user->only(['id', 'name', 'email', 'legal_name', 'tax_id', 'billing_address', 'billing_country', 'electronic_address', 'invoice_series']);
     }
 }

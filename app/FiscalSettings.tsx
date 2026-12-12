@@ -4,8 +4,10 @@ import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, FileSignature, LoaderCircle, Pencil, Percent, Plus, Save, Trash2, UserRound, X } from "lucide-react";
 import { apiErrorMessage } from "./api";
-import type { ContractTemplate, ContractTemplateMeta, ContractTemplatePayload, FiscalActions, Landlord, LandlordPayload, TaxComponent, TaxProfile, TaxProfilePayload } from "./api";
+import type { ContractTemplate, ContractTemplateMeta, ContractTemplatePayload, FiscalActions, Landlord, LandlordPayload, TaxComponent, TaxProfile, TaxProfilePayload, ExemptionCode } from "./api";
 import { describeTaxes } from "./billingLabels";
+import { ElectronicInvoicingSection } from "./ElectronicInvoicing";
+import { countryOptions } from "./regions";
 
 type Editor =
   | { kind: "profile"; record: TaxProfile | null }
@@ -51,6 +53,7 @@ export default function FiscalSettings({ actions, idLabel, notify }: FiscalSetti
 
   return (
     <>
+      <ElectronicInvoicingSection actions={actions} notify={notify} />
       <FiscalList
         title="Perfiles de impuestos"
         hint="Cada perfil reúne los impuestos que se suman a la renta y las retenciones que descuenta el inquilino. Se elige en el contrato."
@@ -118,7 +121,7 @@ export default function FiscalSettings({ actions, idLabel, notify }: FiscalSetti
   );
 }
 
-function FiscalList({ title, hint, action, empty, onAdd, children }: { title: string; hint: string; action?: string; empty: string; onAdd?: () => void; children: ReactNode[] }) {
+export function FiscalList({ title, hint, action, empty, onAdd, children }: { title: string; hint: string; action?: string; empty: string; onAdd?: () => void; children: ReactNode[] }) {
   return (
     <section className="fiscal-list">
       <div className="fiscal-list-head">
@@ -130,7 +133,7 @@ function FiscalList({ title, hint, action, empty, onAdd, children }: { title: st
   );
 }
 
-function FiscalRow({ icon, title, detail, badge, onEdit }: { icon: ReactNode; title: string; detail: string; badge: string | null; onEdit: () => void }) {
+export function FiscalRow({ icon, title, detail, badge, onEdit }: { icon: ReactNode; title: string; detail: string; badge: string | null; onEdit: () => void }) {
   return (
     <div className="audit-log-row">
       <span>{icon}</span>
@@ -156,7 +159,7 @@ type FiscalModalProps = {
   children: ReactNode;
 };
 
-function FiscalModal({ eyebrow, title, hint, icon, wide = false, onClose, onSave, onDelete, deleteHint, children }: FiscalModalProps) {
+export function FiscalModal({ eyebrow, title, hint, icon, wide = false, onClose, onSave, onDelete, deleteHint, children }: FiscalModalProps) {
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
@@ -216,7 +219,7 @@ function FiscalModal({ eyebrow, title, hint, icon, wide = false, onClose, onSave
   );
 }
 
-const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
+export const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 let nextKey = 0;
 const keyed = <T,>(item: T) => ({ ...item, key: ++nextKey });
 
@@ -239,6 +242,7 @@ function TaxProfileModal({ profile, first, onClose, onSave, onDelete }: { profil
       onSave={(form) => onSave({
         name: value(form, "name"),
         legal_note: value(form, "legal_note") || null,
+        exemption_code: rows.some((row) => row.kind === "added") ? null : value(form, "exemption_code") as ExemptionCode,
         is_default: form.get("is_default") === "on",
         is_active: profile ? form.get("is_active") === "on" : true,
         components: rows.map((row) => ({ name: row.name.trim(), rate: Number(row.rate), kind: row.kind })),
@@ -267,6 +271,18 @@ function TaxProfileModal({ profile, first, onClose, onSave, onDelete }: { profil
           {rows.length < 6 && <div className="two-factor-actions fiscal-add"><button type="button" className="btn-cancel" onClick={() => add("added")}><Plus size={15} /> Impuesto</button><button type="button" className="btn-cancel" onClick={() => add("withheld")}><Plus size={15} /> Retención</button></div>}
           {rows.length > 0 && <p className="fiscal-example">Por cada 100 de renta, el inquilino paga {payable.toLocaleString("es-ES", { maximumFractionDigits: 4 })}.</p>}
         </div>
+        {!rows.some((row) => row.kind === "added") && (
+          <div className="field-group billing-wide">
+            <label htmlFor="tax-profile-exemption">Por qué no lleva impuestos</label>
+            <select id="tax-profile-exemption" name="exemption_code" defaultValue={profile?.exemption_code ?? "E"}>
+              <option value="E">Operación exenta</option>
+              <option value="O">Operación no sujeta</option>
+              <option value="Z">Tipo cero</option>
+              <option value="AE">Inversión del sujeto pasivo</option>
+            </select>
+            <small>Se indica en la factura electrónica, junto con la nota legal.</small>
+          </div>
+        )}
         <div className="field-group billing-wide">
           <label htmlFor="tax-profile-note">Nota legal del recibo</label>
           <textarea id="tax-profile-note" name="legal_note" rows={2} maxLength={500} defaultValue={profile?.legal_note ?? ""} placeholder="Artículo de exención o mención obligatoria, si la hay" />
@@ -357,6 +373,8 @@ function LandlordModal({ landlord, idLabel, onClose, onSave }: { landlord: Landl
         legal_name: value(form, "legal_name") || null,
         tax_id: value(form, "tax_id") || null,
         billing_address: value(form, "billing_address") || null,
+        billing_country: value(form, "billing_country") || null,
+        electronic_address: value(form, "electronic_address").toUpperCase() || null,
         invoice_series: value(form, "invoice_series").toUpperCase() || null,
       })}
     >
@@ -364,6 +382,8 @@ function LandlordModal({ landlord, idLabel, onClose, onSave }: { landlord: Landl
         <div className="field-group"><label htmlFor="landlord-legal-name">Razón social</label><input id="landlord-legal-name" name="legal_name" maxLength={160} defaultValue={landlord.legal_name ?? ""} placeholder={landlord.name} /></div>
         <div className="field-group"><label htmlFor="landlord-tax-id">{idLabel}</label><input id="landlord-tax-id" name="tax_id" maxLength={80} defaultValue={landlord.tax_id ?? ""} autoComplete="off" /></div>
         <div className="field-group billing-wide"><label htmlFor="landlord-address">Domicilio fiscal</label><input id="landlord-address" name="billing_address" maxLength={500} defaultValue={landlord.billing_address ?? ""} /></div>
+        <div className="field-group"><label htmlFor="landlord-country">País fiscal</label><select id="landlord-country" name="billing_country" defaultValue={landlord.billing_country ?? ""}><option value="">El de la organización</option>{countryOptions(landlord.billing_country).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
+        <div className="field-group"><label htmlFor="landlord-electronic-address">Dirección electrónica</label><input id="landlord-electronic-address" name="electronic_address" maxLength={80} pattern="[A-Za-z0-9]{2,4}:\S+" title="Esquema, dos puntos e identificador" defaultValue={landlord.electronic_address ?? ""} placeholder="0088:5790000436101" /><small>Solo para factura electrónica, si se exige.</small></div>
         <div className="field-group"><label htmlFor="landlord-series">Serie propia</label><input id="landlord-series" name="invoice_series" maxLength={12} pattern="[A-Za-z0-9]+" title="Solo letras y números" defaultValue={landlord.invoice_series ?? ""} /><small>Se usa cuando los recibos se emiten en nombre del propietario.</small></div>
       </div>
     </FiscalModal>

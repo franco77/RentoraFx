@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ElectronicDocument;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\SystemSetting;
@@ -16,13 +17,12 @@ class InvoiceNumbering
 {
     public const DEFAULT_SERIES = 'REC';
 
-    public function next(Lease $lease, CarbonInterface $issuedAt): string
+    /** Con $creditSeries numera una nota de crédito, que lleva su propia serie. */
+    public function next(Lease $lease, CarbonInterface $issuedAt, ?string $creditSeries = null): string
     {
         $settings = $this->settings($lease->organization_id);
-        $series = $settings['series'];
-        if ($settings['issuer'] === 'owner' && $lease->property->owner?->invoice_series) {
-            $series = $lease->property->owner->invoice_series;
-        }
+        $ownSeries = $settings['issuer'] === 'owner' ? $lease->property->owner?->invoice_series : null;
+        $series = $creditSeries === null ? ($ownSeries ?: $settings['series']) : $creditSeries.$ownSeries;
         $year = $settings['yearly'] ? $issuedAt->year : 0;
         $counter = $this->counter($lease->organization_id, $series, $year);
         DB::table('invoice_sequences')->insertOrIgnore([...$counter, 'last_number' => 0]);
@@ -31,7 +31,8 @@ class InvoiceNumbering
         // Salta números ya usados, por si se cambió la serie o el reinicio anual.
         do {
             $code = $this->code($series, $year, ++$number, $settings['digits']);
-        } while (Invoice::query()->where('organization_id', $lease->organization_id)->where('code', $code)->exists());
+        } while (Invoice::query()->where('organization_id', $lease->organization_id)->where('code', $code)->exists()
+            || ElectronicDocument::query()->where('organization_id', $lease->organization_id)->where('code', $code)->exists());
         DB::table('invoice_sequences')->where($counter)->update(['last_number' => $number]);
 
         return $code;

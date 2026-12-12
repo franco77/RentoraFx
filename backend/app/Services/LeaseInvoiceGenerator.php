@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Lease;
+use App\Models\TaxProfile;
 use App\Support\Money;
 use App\Support\Taxes;
 use Carbon\Carbon;
@@ -89,7 +90,14 @@ class LeaseInvoiceGenerator
                 'days_in_month' => $period->daysInMonth,
             ],
         ]);
-        $invoice->lines()->create(['type' => 'rent', 'description' => $billing['description'], 'quantity' => 1, ...$line]);
+        $invoice->lines()->create(['type' => 'rent', 'description' => $billing['description'], 'quantity' => 1, 'metadata' => self::exemption($lease->taxProfile), ...$line]);
+    }
+
+    public static function exemption(?TaxProfile $profile): ?array
+    {
+        $exemption = $profile?->exemption();
+
+        return $exemption ? ['exemption' => $exemption] : null;
     }
 
     /**

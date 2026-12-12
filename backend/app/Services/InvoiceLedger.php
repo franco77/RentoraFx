@@ -18,18 +18,48 @@ class InvoiceLedger
     public const CHARGE_TYPES = ['utilities', 'community', 'repair', 'other'];
 
     /** @param list<array{name: string, rate: float, kind: string}> $taxes */
-    public function addLine(Invoice $invoice, string $type, string $description, int $amountMinor, array $taxes = []): InvoiceLine
+    public function addLine(Invoice $invoice, string $type, string $description, int $amountMinor, array $taxes = [], ?array $metadata = null): InvoiceLine
     {
         $line = InvoiceLine::create([
             'invoice_id' => $invoice->id,
             'type' => $type,
             'description' => $description,
             'quantity' => 1,
+            'metadata' => $metadata,
             ...Taxes::line($amountMinor, $taxes, $invoice->currency),
         ]);
         $this->applyLine($invoice, $line, 1);
 
         return $line;
+    }
+
+    /** Descuenta del recibo lo que rectifica una nota de crédito. Los importes llegan en positivo. */
+    public function addCredit(Invoice $invoice, string $documentId, array $credited, ?array $metadata = null): void
+    {
+        $line = InvoiceLine::create([
+            'invoice_id' => $invoice->id,
+            'electronic_document_id' => $documentId,
+            'type' => 'credit',
+            'description' => mb_substr("Nota de crédito: {$credited['description']}", 0, 220),
+            'quantity' => 1,
+            'unit_amount_minor' => -$credited['base_minor'],
+            'taxes' => array_map(fn (array $tax) => [...$tax, 'amount_minor' => -$tax['amount_minor']], $credited['taxes']),
+            'tax_rate' => collect($credited['taxes'])->where('kind', 'added')->sum('rate'),
+            'total_minor' => -$credited['total_minor'],
+            'metadata' => $metadata,
+        ]);
+        $this->applyLine($invoice, $line, 1);
+    }
+
+    /** Sin nada que cobrar no procede el recargo por mora, y un recibo a cero sin pagos queda anulado. */
+    public function closeIfEmpty(Invoice $invoice): void
+    {
+        if ((int) $invoice->subtotal_minor === 0) {
+            $invoice->lines()->where('type', 'late_fee')->get()->each(fn (InvoiceLine $line) => $this->removeLine($invoice, $line));
+        }
+        if ((int) $invoice->total_minor === 0 && $this->paidMinor($invoice) === 0) {
+            $invoice->update(['status' => 'cancelled']);
+        }
     }
 
     public function removeLine(Invoice $invoice, InvoiceLine $line): void

@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Organization;
+use App\Services\ElectronicInvoicing\DocumentIssuer;
+use App\Services\ElectronicInvoicing\InvoicingSettings;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,13 +20,15 @@ class RentalBillingProcessor
         private readonly RentReminderPlanner $reminderPlanner,
         private readonly LeaseExpiryReminderPlanner $leaseExpiryReminderPlanner,
         private readonly LeaseTerminationService $terminations,
+        private readonly DocumentIssuer $documents,
+        private readonly InvoicingSettings $electronicInvoicing,
     ) {}
 
     /**
      * Generates missing monthly rent invoices and moves unpaid, due invoices to overdue.
      * The process can be safely executed more than once for the same day.
      *
-     * @return array{leases: int, generated: int, overdue: int, late_fees: int, closed: int, reminders: int, lease_expiries: int}
+     * @return array{leases: int, generated: int, overdue: int, late_fees: int, closed: int, electronic_documents: int, reminders: int, lease_expiries: int}
      */
     public function process(Carbon|string|null $date = null): array
     {
@@ -56,6 +60,7 @@ class RentalBillingProcessor
         $overdue = 0;
         $lateFees = 0;
         $closed = 0;
+        $electronic = 0;
         foreach (Organization::query()->get(['id', 'timezone']) as $organization) {
             // Un recibo vence según el día de la organización, no el del servidor.
             $localDate = $date === null ? Carbon::parse(now($organization->timezone)->toDateString()) : $runDate;
@@ -63,11 +68,14 @@ class RentalBillingProcessor
             $closed += $this->closeTerminated($organization->id, $localDate);
             $overdue += $this->markOverdue($organization->id, $localDate);
             $lateFees += $this->applyLateFees($organization->id, $localDate);
+            if ($this->electronicInvoicing->get($organization->id)['auto_issue']) {
+                $electronic += count($this->documents->issuePending($organization)['issued']);
+            }
         }
         $reminders = $this->reminderPlanner->queueDueReminders($runDate);
         $leaseExpiries = $this->leaseExpiryReminderPlanner->queueExpiryReminders($runDate);
 
-        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'late_fees' => $lateFees, 'closed' => $closed, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
+        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'late_fees' => $lateFees, 'closed' => $closed, 'electronic_documents' => $electronic, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
     }
 
     /** Pasa a vigentes las actualizaciones de renta cuya fecha ya llegó. */

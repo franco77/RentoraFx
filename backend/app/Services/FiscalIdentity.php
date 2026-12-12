@@ -19,10 +19,10 @@ class FiscalIdentity
     {
         $owner = $lease->property->owner;
         $issuer = $this->numbering->settings($lease->organization_id)['issuer'] === 'owner' && $owner
-            ? $this->person($owner)
+            ? $this->person($owner, $lease->organization->country)
             : $this->organization($lease);
 
-        return ['issuer' => $issuer, 'customer' => $this->person($lease->tenant)];
+        return ['issuer' => $issuer, 'customer' => $this->person($lease->tenant, $lease->property->country)];
     }
 
     /** @return array{title: ?string, legal_text: ?string, id_label: ?string} Textos del documento tal como se configuran hoy. */
@@ -52,7 +52,7 @@ class FiscalIdentity
         return $current;
     }
 
-    public function person(User $user): array
+    public function person(User $user, ?string $country = null): array
     {
         return [
             'name' => $user->legal_name ?: $user->name,
@@ -60,6 +60,8 @@ class FiscalIdentity
             'address' => $user->billing_address,
             'email' => $user->email,
             'phone' => $user->phone,
+            'country' => $user->billing_country ?: $country,
+            'electronic_address' => $user->electronic_address,
         ];
     }
 
@@ -73,6 +75,8 @@ class FiscalIdentity
             'address' => $organization->address,
             'email' => null,
             'phone' => $organization->phone,
+            'country' => $organization->country,
+            'electronic_address' => $organization->electronic_address,
         ];
     }
 

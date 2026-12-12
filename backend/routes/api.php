@@ -8,6 +8,9 @@ use App\Http\Controllers\Api\ContractTemplateController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepositController;
 use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\ElectronicDocumentController;
+use App\Http\Controllers\Api\ElectronicInvoicingCallbackController;
+use App\Http\Controllers\Api\ElectronicInvoicingController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialReportController;
 use App\Http\Controllers\Api\InvitationController;
@@ -43,6 +46,7 @@ Route::prefix('v1')->group(function () {
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('invitations/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
+    Route::post('electronic-invoicing/callbacks/{organization}', ElectronicInvoicingCallbackController::class)->whereUuid('organization')->middleware('throttle:120,1');
     Route::post('payments/webhooks/{gateway}', PaymentWebhookController::class)->middleware('throttle:120,1');
 
     Route::middleware('jwt')->group(function () {
@@ -87,6 +91,20 @@ Route::prefix('v1')->group(function () {
         Route::get('reports/taxes.csv', [TaxReportController::class, 'download']);
         Route::apiResource('tax-profiles', TaxProfileController::class)->except(['show'])->parameters(['tax-profiles' => 'profile']);
         Route::apiResource('contract-templates', ContractTemplateController::class)->except(['show'])->parameters(['contract-templates' => 'template']);
+        Route::get('electronic-invoicing', [ElectronicInvoicingController::class, 'show']);
+        Route::put('electronic-invoicing', [ElectronicInvoicingController::class, 'update']);
+        Route::post('electronic-invoicing/secret', [ElectronicInvoicingController::class, 'rotateSecret']);
+        Route::get('electronic-documents', [ElectronicDocumentController::class, 'index']);
+        Route::post('electronic-documents/issue-pending', [ElectronicDocumentController::class, 'issuePending'])->middleware('throttle:20,1');
+        Route::post('invoices/{invoice}/electronic-document', [ElectronicDocumentController::class, 'store'])->whereUuid('invoice');
+        Route::prefix('electronic-documents/{document}')->whereUuid('document')->group(function () {
+            Route::get('remaining', [ElectronicDocumentController::class, 'remaining']);
+            Route::post('credit-note', [ElectronicDocumentController::class, 'credit']);
+            Route::post('retry', [ElectronicDocumentController::class, 'retry']);
+            Route::post('result', [ElectronicDocumentController::class, 'result']);
+            Route::get('document.xml', [ElectronicDocumentController::class, 'xml']);
+            Route::get('document.pdf', [ElectronicDocumentController::class, 'pdf']);
+        });
         Route::get('landlords', [LandlordController::class, 'index']);
         Route::put('landlords/{landlord}', [LandlordController::class, 'update']);
         Route::apiResource('properties', PropertyController::class);

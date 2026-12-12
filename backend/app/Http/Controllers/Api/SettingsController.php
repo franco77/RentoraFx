@@ -46,6 +46,8 @@ class SettingsController extends Controller
             ...$this->numbering->settings($user->organization_id),
             'next_number' => $this->numbering->nextNumber($user->organization_id, $user->organization->localToday()),
         ];
+        // Las claves del proveedor se gestionan aparte; aquí solo interesa si está activa.
+        $settings['e_invoicing'] = ['enabled' => (bool) data_get($settings, 'e_invoicing.enabled', false)];
         $settings['automation'] = $this->automationRunMonitor->latest();
 
         return response()->json(['data' => [

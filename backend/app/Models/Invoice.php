@@ -29,6 +29,11 @@ class Invoice extends BaseModel
         return $this->hasMany(InvoiceLine::class);
     }
 
+    public function electronicDocuments(): HasMany
+    {
+        return $this->hasMany(ElectronicDocument::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

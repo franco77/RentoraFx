@@ -14,6 +14,7 @@ import {
   ApiError,
   ApiContract,
   DepositMovementPayload,
+  ElectronicInvoicingPayload,
   InvoiceChargePayload,
   ApiAuditLog,
   AccountProfilePayload,
@@ -161,6 +162,7 @@ export default function RentoraApp() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
+  const [electronicInvoicing, setElectronicInvoicing] = useState(false);
   const [booting, setBooting] = useState(true);
   const authRecoveryInProgress = useRef(false);
 
@@ -201,6 +203,7 @@ export default function RentoraApp() {
     setSummary(dashboard.status === "fulfilled" ? dashboard.value.data : null);
     setDashboardError(dashboard.status === "fulfilled" ? null : "No se pudo actualizar el resumen del dashboard. Inténtalo de nuevo en unos segundos.");
     setGlobalSettings(settings.status === "fulfilled" ? settings.value.data.settings : {});
+    setElectronicInvoicing(settings.status === "fulfilled" && Boolean(settings.value.data.settings.e_invoicing?.enabled));
     setAuditLogs(audits.status === "fulfilled" ? audits.value.data : []);
     setNotifications(notifications.status === "fulfilled" ? notifications.value.data : []);
     setCalendarEvents(calendar.status === "fulfilled" ? calendar.value.data : []);
@@ -268,7 +271,18 @@ export default function RentoraApp() {
       if (session) persist({ ...session, user: { ...session.user, two_factor_enabled: false } });
     },
   }), [persist, session, token]);
-  const fiscal = useMemo(() => createFiscalActions(token), [token]);
+  const fiscal = useMemo(() => {
+    const actions = createFiscalActions(token);
+    return {
+      ...actions,
+      // Se guarda aparte: cambiar globalSettings descartaría lo que se esté editando en Configuración.
+      saveElectronicInvoicing: async (payload: ElectronicInvoicingPayload) => {
+        const saved = await actions.saveElectronicInvoicing(payload);
+        setElectronicInvoicing(saved.enabled);
+        return saved;
+      },
+    };
+  }, [token]);
   const handleLoadProtectedAccounts = useCallback(() => getProtectedAccounts(token), [token]);
   const handleResetTwoFactor = useCallback((userId: string, password: string) => resetAccountTwoFactor(token, userId, password), [token]);
 
@@ -459,6 +473,8 @@ export default function RentoraApp() {
     await addInvoiceCharge(session.access_token, invoiceId, payload);
     await loadPortfolio(session.access_token);
   };
+
+  const handleFiscalChange = () => loadPortfolio(session.access_token);
 
   const handleRemoveInvoiceCharge = async (invoiceId: string, lineId: string) => {
     await removeInvoiceCharge(session.access_token, invoiceId, lineId);
@@ -655,6 +671,8 @@ export default function RentoraApp() {
       propertyPhotos={propertyPhotos}
       portfolioImport={portfolioImport}
       fiscal={fiscal}
+      electronicInvoicing={electronicInvoicing}
+      onFiscalChange={handleFiscalChange}
       onCreateTenant={handleCreateTenant}
       onUpdateTenant={handleUpdateTenant}
       onDeleteTenant={handleDeleteTenant}

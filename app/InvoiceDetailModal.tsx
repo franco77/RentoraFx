@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Ban, Check, Download, LoaderCircle, Plus, ReceiptText, Send, Trash2, Undo2, X } from "lucide-react";
 import type { ApiContract, ApiInvoice, FiscalActions, InvoiceChargePayload, PaymentReportPayload, TaxProfile } from "./api";
+import { InvoiceElectronicSection } from "./ElectronicInvoicing";
 import { amountStep } from "./regions";
 import { describeTaxes, formatDate, formatMoney, methodLabels, todayKey } from "./billingLabels";
 
@@ -13,6 +14,8 @@ type InvoiceDetailModalProps = {
   contract: ApiContract;
   canManage: boolean;
   fiscal: FiscalActions;
+  electronicInvoicing: { enabled: boolean; canIssue: boolean };
+  onFiscalChange: () => Promise<void>;
   onAddCharge: (invoiceId: string, payload: InvoiceChargePayload) => Promise<void>;
   onRemoveCharge: (invoiceId: string, lineId: string) => Promise<void>;
   onReversePayment: (paymentId: string, reason: string) => Promise<void>;
@@ -31,7 +34,7 @@ const paymentStatus: Record<InvoicePayment["status"], string> = {
   voided: "Anulado",
 };
 
-export default function InvoiceDetailModal({ invoice, contract, canManage, fiscal, onAddCharge, onRemoveCharge, onReversePayment, onReportPayment, onConfirmPayment, onRejectPayment, onDownloadDocument, onClose }: InvoiceDetailModalProps) {
+export default function InvoiceDetailModal({ invoice, contract, canManage, fiscal, electronicInvoicing, onFiscalChange, onAddCharge, onRemoveCharge, onReversePayment, onReportPayment, onConfirmPayment, onRejectPayment, onDownloadDocument, onClose }: InvoiceDetailModalProps) {
   const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reversing, setReversing] = useState<InvoicePayment | null>(null);
@@ -41,6 +44,7 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, fisca
   const money = (minor: number) => formatMoney(minor, invoice.currency);
   const lines = invoice.lines ?? [];
   const payments = invoice.payments ?? [];
+  const overpaid = payments.filter((payment) => payment.status === "succeeded").reduce((sum, payment) => sum + payment.amount_minor, 0) - invoice.total_minor;
   const isOpen = invoice.status === "pending" || invoice.status === "overdue";
   const canCharge = canManage && isOpen;
 
@@ -130,7 +134,7 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, fisca
               <li key={line.id}>
                 <span>{line.description}{line.taxes?.length ? <small>{money(line.unit_amount_minor)}{line.taxes.map((tax) => `, ${tax.kind === "withheld" ? "menos" : "más"} ${money(tax.amount_minor)} de ${describeTaxes([{ ...tax, kind: "added" }])}`)}</small> : Number(line.tax_rate) > 0 && <small>Incluye {Number(line.tax_rate)} % de impuesto</small>}</span>
                 <strong>{money(line.total_minor)}</strong>
-                {canManage && isOpen && line.type !== "rent" ? (
+                {canManage && isOpen && line.type !== "rent" && !line.electronic_document_id ? (
                   <button className="icon-action danger" disabled={working !== null} title={line.type === "late_fee" ? "Condonar el recargo" : "Quitar el cargo"} aria-label={`${line.type === "late_fee" ? "Condonar" : "Quitar"} ${line.description}`} onClick={() => void run(line.id, () => onRemoveCharge(invoice.id, line.id))}>
                     {working === line.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}
                   </button>
@@ -142,8 +146,11 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, fisca
             {(invoice.withheld_minor ?? 0) > 0 && <div><dt>Retenciones aplicadas</dt><dd>{money(-(invoice.withheld_minor ?? 0))}</dd></div>}
             <div><dt>{(invoice.withheld_minor ?? 0) > 0 ? "Total a pagar" : "Total"}</dt><dd>{money(invoice.total_minor)}</dd></div>
             <div><dt>Saldo pendiente</dt><dd className={invoice.balance_minor > 0 ? "text-danger" : ""}>{money(invoice.balance_minor)}</dd></div>
+            {overpaid > 0 && <div><dt>Pagado de más, a devolver</dt><dd className="text-danger">{money(overpaid)}</dd></div>}
           </dl>
         </div>
+
+        <InvoiceElectronicSection invoice={invoice} enabled={electronicInvoicing.enabled} canIssue={electronicInvoicing.canIssue} fiscal={fiscal} onChanged={onFiscalChange} />
 
         {canManage && isOpen && (
           <form className="billing-section billing-form" onSubmit={addCharge}>

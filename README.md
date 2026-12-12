@@ -57,7 +57,8 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Perfiles de impuestos definidos por cada organización: varios impuestos que se suman y retenciones que se descuentan.
 - Emisor, identificación fiscal, título, textos legales y numeración correlativa de los recibos configurables; lo emitido no cambia al modificar la configuración.
 - Plantillas de contrato con cláusulas propias y datos que se rellenan solos. El texto queda fijado al activar el contrato.
-- Resumen de impuestos y retenciones por periodo y propietario, y libro de recibos emitidos en CSV.
+- Resumen de impuestos y retenciones por periodo y propietario, y libro de documentos emitidos en CSV.
+- Factura electrónica en UBL 2.1 (EN 16931, Peppol BIS 3.0 o general), con notas de crédito totales y parciales. Se descarga o se envía a un proveedor autorizado mediante una [conexión documentada](docs/ELECTRONIC_INVOICING.md).
 
 **Operación diaria**
 - Incidencias con prioridad, proveedor, presupuesto, coste final, conversación, notas internas y fotos del inquilino.
@@ -175,6 +176,7 @@ php artisan schedule:work
 | --- | --- | --- |
 | `rentora:process-rents` | Cada día a la 01:10 | Genera recibos, marca atrasos, aplica recargos y prepara recordatorios |
 | `rentora:dispatch-notifications` | Cada 5 minutos | Envía los avisos en cola |
+| `rentora:send-electronic-documents` | Cada 5 minutos | Entrega las facturas electrónicas en cola al proveedor |
 
 También puedes ejecutarlas a mano con `php artisan <tarea>`.
 
@@ -273,7 +275,8 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 - La liquidación al propietario se calcula al consultarla. Registrar o confirmar después un pago con fecha de un mes anterior cambia la liquidación de ese mes.
 - La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos, con el porcentaje vigente al consultar.
 - Rentora aplica los impuestos y textos que se configuran, pero no trae las normas de ningún país ni las comprueba. Conviene revisarlos con un asesor local.
-- No envía facturas electrónicas a ninguna administración tributaria ni emite facturas rectificativas.
+- Rentora no firma ni presenta facturas ante ninguna administración: lo hace un proveedor autorizado de cada país, que normalmente necesita un adaptador a su API. No genera formatos nacionales propios, como CFDI en México o Facturae en España.
+- El recargo por mora queda fuera de la factura electrónica y solo aparece en el recibo.
 - Cada organización trabaja con una moneda. Para países con monedas distintas, crea una organización por país.
 - No admite monedas de tres decimales, como el dinar kuwaití. El panel y los documentos están en español.
 

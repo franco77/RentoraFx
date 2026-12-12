@@ -61,7 +61,7 @@ export default function TaxReportPanel({ user, properties, fiscal }: TaxReportPa
   return (
     <article className="content-card report-property-analysis">
       <div className="section-head">
-        <div><h3>Impuestos y retenciones</h3><small className="statement-hint">Según la fecha de emisión de los recibos, sin contar los cancelados.</small></div>
+        <div><h3>Impuestos y retenciones</h3><small className="statement-hint">Según la fecha de emisión. Las notas de crédito restan en la suya.</small></div>
         <div className="statement-controls">
           <label>Desde<input type="date" value={period.from} onChange={(event) => setPeriod((value) => ({ ...value, from: event.target.value }))} /></label>
           <label>Hasta<input type="date" value={period.to} onChange={(event) => setPeriod((value) => ({ ...value, to: event.target.value }))} /></label>
@@ -70,7 +70,7 @@ export default function TaxReportPanel({ user, properties, fiscal }: TaxReportPa
         </div>
       </div>
       {(!valid || current?.error || downloadError) && <div className="table-action-error">{!valid ? "Indica un periodo válido." : current?.error || downloadError}</div>}
-      {!report ? (valid && !current?.error && <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div>) : report.totals.length === 0 ? <div className="table-empty compact"><ReceiptText size={24} /><strong>No hay recibos emitidos en este periodo</strong></div> : report.totals.map((total) => (
+      {!report ? (valid && !current?.error && <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div>) : report.totals.length === 0 ? <div className="table-empty compact"><ReceiptText size={24} /><strong>No hay documentos emitidos en este periodo</strong></div> : report.totals.map((total) => (
         <div className="report-property-table-wrap" key={total.currency}>
           <table className="report-property-table overdue-table" aria-label={`Impuestos en ${total.currency}`}>
             <thead><tr><th scope="col">Impuesto en {total.currency}</th><th scope="col">Porcentaje</th><th scope="col">Base</th><th scope="col">Cuota</th></tr></thead>
@@ -85,7 +85,7 @@ export default function TaxReportPanel({ user, properties, fiscal }: TaxReportPa
               ))}
               <tr><td className="report-property-name"><strong>Gastos deducibles</strong><small>Impuesto soportado</small></td><td>–</td><td>–</td><td>{formatMoney(total.deductible_minor, total.currency)}</td></tr>
             </tbody>
-            <tfoot><tr><th scope="row">{total.documents} {total.documents === 1 ? "recibo emitido" : "recibos emitidos"}</th><td /><td>{formatMoney(total.base_minor, total.currency)}</td><td>{formatMoney(total.added_minor, total.currency)}{total.withheld_minor > 0 && <small className="tax-withheld">Retenido: {formatMoney(total.withheld_minor, total.currency)}</small>}</td></tr></tfoot>
+            <tfoot><tr><th scope="row">{total.documents} {total.documents === 1 ? "documento emitido" : "documentos emitidos"}</th><td /><td>{formatMoney(total.base_minor, total.currency)}</td><td>{formatMoney(total.added_minor, total.currency)}{total.withheld_minor > 0 && <small className="tax-withheld">Retenido: {formatMoney(total.withheld_minor, total.currency)}</small>}</td></tr></tfoot>
           </table>
         </div>
       ))}

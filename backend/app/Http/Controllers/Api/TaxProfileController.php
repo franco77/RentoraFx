@@ -64,6 +64,7 @@ class TaxProfileController extends Controller
             'components.*.rate' => ['required', 'numeric', 'gt:0', 'max:100', 'decimal:0,4'],
             'components.*.kind' => ['required', Rule::in(['added', 'withheld'])],
             'legal_note' => ['nullable', 'string', 'max:500'],
+            'exemption_code' => ['nullable', Rule::in(['E', 'Z', 'O', 'AE'])],
             'is_default' => ['boolean'],
             'is_active' => ['boolean'],
         ]);

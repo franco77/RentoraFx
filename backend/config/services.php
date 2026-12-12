@@ -42,4 +42,9 @@ return [
         'api_url' => env('WHATSAPP_API_URL'),
     ],
 
+    'electronic_invoicing' => [
+        // Solo para desarrollo: permite un proveedor de pruebas en la propia red y sin HTTPS.
+        'allow_private_hosts' => (bool) env('E_INVOICING_ALLOW_PRIVATE_HOSTS', false),
+    ],
+
 ];

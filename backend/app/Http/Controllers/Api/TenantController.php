@@ -54,7 +54,7 @@ class TenantController extends Controller
                 'name' => $data['name'],
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
-                ...Arr::only($data, ['legal_name', 'billing_address']),
+                ...Arr::only($data, ['legal_name', 'billing_address', 'billing_country', 'electronic_address']),
                 'role' => 'tenant',
                 'created_by' => $request->user()->id,
                 'status' => $data['status'],
@@ -92,7 +92,7 @@ class TenantController extends Controller
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
                 'status' => $data['status'],
-                ...Arr::only($data, ['legal_name', 'billing_address']),
+                ...Arr::only($data, ['legal_name', 'billing_address', 'billing_country', 'electronic_address']),
             ];
             if (! empty($data['password'])) {
                 $attributes['password'] = $data['password'];
@@ -216,6 +216,8 @@ class TenantController extends Controller
             'phone' => $tenant->phone,
             'legal_name' => $tenant->legal_name,
             'billing_address' => $tenant->billing_address,
+            'billing_country' => $tenant->billing_country,
+            'electronic_address' => $tenant->electronic_address,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at,
             'profile' => [

@@ -61,6 +61,7 @@ import RentAdjustmentModal from "./RentAdjustmentModal";
 import { OverduePanel, OwnerStatementPanel } from "./ReportPanels";
 import FiscalSettings from "./FiscalSettings";
 import TaxReportPanel from "./TaxReportPanel";
+import { ElectronicDocumentsPanel } from "./ElectronicInvoicing";
 import { countryOptions, currencyOptions, timezoneOptions } from "./regions";
 import TerminateContractModal from "./TerminateContractModal";
 import PaymentFormModal from "./PaymentFormModal";
@@ -160,6 +161,8 @@ type RentalDashboardProps = {
   propertyPhotos: PropertyPhotoActions;
   portfolioImport: PortfolioImportActions;
   fiscal: FiscalActions;
+  electronicInvoicing: boolean;
+  onFiscalChange: () => Promise<void>;
   onCreateTenant: (payload: TenantPayload) => Promise<void>;
   onUpdateTenant: (tenantId: string, payload: TenantPayload) => Promise<void>;
   onDeleteTenant: (tenantId: string) => Promise<void>;
@@ -1779,6 +1782,8 @@ function TicketCard({
 function ReportsView({
   user,
   fiscal,
+  electronicInvoicing,
+  onFiscalChange,
   onLoadOwnerStatement,
   onDownloadOwnerStatement,
   summary,
@@ -1790,6 +1795,8 @@ function ReportsView({
 }: {
   user: AuthUser;
   fiscal: FiscalActions;
+  electronicInvoicing: boolean;
+  onFiscalChange: () => Promise<void>;
   onLoadOwnerStatement: (month: string, ownerId?: string) => Promise<OwnerStatement>;
   onDownloadOwnerStatement: (month: string, ownerId?: string) => Promise<void>;
   summary: DashboardSummary | null;
@@ -1880,6 +1887,7 @@ function ReportsView({
       </section>
       <OwnerStatementPanel user={user} properties={properties} onLoad={onLoadOwnerStatement} onDownload={onDownloadOwnerStatement} />
       <TaxReportPanel user={user} properties={properties} fiscal={fiscal} />
+      <ElectronicDocumentsPanel user={user} enabled={electronicInvoicing} fiscal={fiscal} onChanged={onFiscalChange} />
       <OverduePanel contracts={contracts} currency={currency} />
       <article className="content-card report-property-analysis">
         <div className="section-head"><div><span>RENTABILIDAD POR PROPIEDAD</span><h3>Flujo neto y retorno registrado</h3></div><small>Basado en cobros confirmados y gastos contabilizados</small></div>
@@ -2512,6 +2520,7 @@ function SettingsView({
             {([
               ["rent_processing", "Procesamiento de rentas", "Genera recibos, actualiza atrasos y prepara avisos."],
               ["notification_dispatch", "Entrega de notificaciones", "Procesa los recordatorios que están en cola."],
+              ["electronic_invoicing", "Facturas electrónicas", "Entrega al proveedor los documentos en cola."],
             ] as const).map(([task, title, description]) => {
               const run = settings.automation?.[task];
               const completed = run?.status === "completed";
@@ -2628,6 +2637,8 @@ export default function RentalDashboard({
   propertyPhotos,
   portfolioImport,
   fiscal,
+  electronicInvoicing,
+  onFiscalChange,
   onCreateTenant,
   onUpdateTenant,
   onDeleteTenant,
@@ -3245,7 +3256,7 @@ export default function RentalDashboard({
             <TicketsView data={liveTickets} onOpen={setTicketDetail} />
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
-          {page === "reportes" && <ReportsView user={user} fiscal={fiscal} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
+          {page === "reportes" && <ReportsView user={user} fiscal={fiscal} electronicInvoicing={electronicInvoicing} onFiscalChange={onFiscalChange} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
           {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} protectedAccounts={user.role === "admin" ? <ProtectedAccounts currentUserId={user.id} onLoad={onLoadProtectedAccounts} onReset={onResetTwoFactor} notify={notify} /> : null} fiscalSettings={user.role === "admin" ? <FiscalSettings actions={fiscal} idLabel={globalSettings.tax?.id_label || "Identificación fiscal"} notify={notify} /> : null} />}
         </div>
       </main>
@@ -3402,6 +3413,8 @@ export default function RentalDashboard({
           contract={invoiceContract}
           canManage={user.role !== "tenant"}
           fiscal={fiscal}
+          electronicInvoicing={{ enabled: electronicInvoicing, canIssue: user.role === "admin" || (user.role === "owner" && globalSettings.invoicing?.issuer === "owner") }}
+          onFiscalChange={onFiscalChange}
           onAddCharge={onAddInvoiceCharge}
           onRemoveCharge={onRemoveInvoiceCharge}
           onReversePayment={onReversePayment}

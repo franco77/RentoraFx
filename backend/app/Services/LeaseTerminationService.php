@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\ElectronicDocument;
 use App\Models\Invoice;
+use App\Models\InvoiceLine;
 use App\Models\Lease;
+use App\Services\ElectronicInvoicing\DocumentIssuer;
 use Carbon\Carbon;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -13,6 +16,7 @@ class LeaseTerminationService
         private readonly LeaseInvoiceGenerator $generator,
         private readonly InvoiceLedger $ledger,
         private readonly DepositService $deposits,
+        private readonly DocumentIssuer $documents,
     ) {}
 
     /**
@@ -83,14 +87,42 @@ class LeaseTerminationService
                 continue;
             }
             $billing = $this->generator->rentForPeriod($lease, $invoice->period);
-            $this->ledger->replaceRent($invoice, $rent, $billing['amount'], $billing['description']);
+            $rent->electronic_document_id
+                ? $this->adjustIssuedRent($invoice, $rent, $billing)
+                : $this->ledger->replaceRent($invoice, $rent, $billing['amount'], $billing['description']);
             $invoice->update(['fiscal_snapshot' => [...($invoice->fiscal_snapshot ?? []), 'billed_days' => $billing['days']]]);
             if ($billing['amount'] === 0) {
                 // Sin renta que cobrar tampoco procede el recargo por haberla pagado tarde.
                 $invoice->lines()->where('type', 'late_fee')->get()->each(fn ($line) => $this->ledger->removeLine($invoice, $line));
             }
-            if ($invoice->total_minor === 0 && $this->ledger->paidMinor($invoice) === 0) {
-                $invoice->update(['status' => 'cancelled']);
+            $this->ledger->closeIfEmpty($invoice);
+        }
+    }
+
+    /** Una renta ya facturada no se reescribe: se rectifica la diferencia o se añade como cargo. */
+    private function adjustIssuedRent(Invoice $invoice, InvoiceLine $rent, array $billing): void
+    {
+        $adjustments = $invoice->lines()->get()->filter(fn (InvoiceLine $line) => data_get($line->metadata, 'rent_adjustment') === true);
+        foreach ($adjustments->whereNull('electronic_document_id') as $line) {
+            $this->ledger->removeLine($invoice, $line);
+        }
+        $issued = $adjustments->whereNotNull('electronic_document_id');
+        $difference = $billing['amount'] - (int) $rent->unit_amount_minor - (int) $issued->sum('unit_amount_minor');
+        if ($difference > 0) {
+            $this->ledger->addLine($invoice, 'other', mb_substr("Ajuste de renta: {$billing['description']}", 0, 220), $difference, $rent->taxes ?? [], [...($rent->metadata ?? []), 'rent_adjustment' => true]);
+
+            return;
+        }
+        foreach ([$rent, ...$issued->where('unit_amount_minor', '>', 0)] as $line) {
+            if ($difference >= 0) {
+                return;
+            }
+            $document = ElectronicDocument::query()->findOrFail($line->electronic_document_id)->setRelation('invoice', $invoice);
+            $available = $this->documents->remaining($document)[$line->id]['base_minor'] ?? 0;
+            $amount = min(-$difference, $available);
+            if ($amount > 0) {
+                $this->documents->credit($document, [$line->id => $amount], 'Ajuste por fin de contrato', false, ['rent_adjustment' => true]);
+                $difference += $amount;
             }
         }
     }

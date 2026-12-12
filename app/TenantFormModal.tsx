@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { LoaderCircle, Save, UserRound, X } from "lucide-react";
 import { ApiError } from "./api";
+import { countryOptions } from "./regions";
 import type { ApiTenant, TenantPayload } from "./api";
 
 /** Solo son sugerencias: cada país tiene los suyos y se puede escribir cualquiera. */
@@ -52,6 +53,8 @@ export default function TenantFormModal({
       notes: text("notes") || null,
       legal_name: text("legal_name") || null,
       billing_address: text("billing_address") || null,
+      billing_country: text("billing_country") || null,
+      electronic_address: text("electronic_address").toUpperCase() || null,
       ...(password ? { password } : {}),
       ...(documentNumber ? { document_number: documentNumber } : {}),
     };
@@ -194,6 +197,18 @@ export default function TenantFormModal({
             <label htmlFor="tenant-billing-address">Domicilio fiscal</label>
             <input id="tenant-billing-address" name="billing_address" defaultValue={tenant?.billing_address ?? ""} maxLength={500} />
             <small>Si lo dejas vacío no aparecerá en los documentos.</small>
+          </div>
+          <div className="field-group">
+            <label htmlFor="tenant-billing-country">País fiscal</label>
+            <select id="tenant-billing-country" name="billing_country" defaultValue={tenant?.billing_country ?? ""}>
+              <option value="">El de la propiedad</option>
+              {countryOptions(tenant?.billing_country).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </div>
+          <div className="field-group">
+            <label htmlFor="tenant-electronic-address">Dirección electrónica</label>
+            <input id="tenant-electronic-address" name="electronic_address" defaultValue={tenant?.electronic_address ?? ""} maxLength={80} pattern="[A-Za-z0-9]{2,4}:\S+" title="Esquema, dos puntos e identificador" placeholder="0088:5790000436101" />
+            <small>Solo para factura electrónica, si se exige.</small>
           </div>
           <div className="field-group">
             <label htmlFor="tenant-password">

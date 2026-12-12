@@ -38,6 +38,7 @@ class RentalRules
             'status' => ['required', Rule::in(['active', 'inactive'])],
             'legal_name' => ['nullable', 'string', 'max:160'],
             'billing_address' => ['nullable', 'string', 'max:500'],
+            ...self::fiscalAddress(),
             'document_type' => ['nullable', 'string', 'max:30'],
             'document_number' => ['nullable', 'string', 'max:120'],
             'preferred_channel' => ['required', Rule::in(['email', 'whatsapp', 'phone'])],
@@ -45,6 +46,15 @@ class RentalRules
             'emergency_contact.name' => ['nullable', 'string', 'max:160'],
             'emergency_contact.phone' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /** La dirección electrónica es «esquema:identificador», como 0088:5790000436101 en la red Peppol. */
+    public static function fiscalAddress(): array
+    {
+        return [
+            'billing_country' => ['nullable', 'regex:/^[A-Z]{2}$/'],
+            'electronic_address' => ['nullable', 'string', 'max:80', 'regex:/^[A-Z0-9]{2,4}:\S+$/'],
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ElectronicDocument;
 use App\Models\Lease;
 use App\Models\Property;
 use App\Models\SystemSetting;
@@ -424,7 +425,8 @@ class LeaseController extends Controller
             'invoices:id,lease_id,code,period,due_at,subtotal_minor,tax_minor,withheld_minor,late_fee_minor,total_minor,balance_minor,currency,status',
             'invoices.payments:id,invoice_id,amount_minor,paid_at,method,provider,provider_reference,status,notes,reversed_at,reversal_reason',
             'invoices.payments.documents:id,payment_id,name',
-            'invoices.lines:id,invoice_id,type,description,unit_amount_minor,tax_rate,taxes,total_minor',
+            'invoices.lines:id,invoice_id,electronic_document_id,type,description,unit_amount_minor,tax_rate,taxes,total_minor',
+            'invoices.electronicDocuments' => fn ($query) => $query->visibleTo(request()->user())->select(ElectronicDocument::SUMMARY)->orderBy('created_at')->orderBy('code'),
             'rentAdjustments' => fn ($query) => $query->orderBy('effective_from'),
         ];
     }
