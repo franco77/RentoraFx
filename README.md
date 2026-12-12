@@ -60,6 +60,11 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Resumen de impuestos y retenciones por periodo y propietario, y libro de documentos emitidos en CSV.
 - Factura electrónica en UBL 2.1 (EN 16931, Peppol BIS 3.0 o general), con notas de crédito totales y parciales. Se descarga o se envía a un proveedor autorizado mediante una [conexión documentada](docs/ELECTRONIC_INVOICING.md).
 
+**Documentos en PDF**
+- Contratos, recibos, liquidaciones al propietario, facturas electrónicas y notas de crédito con un diseño común, el logotipo y el color de la organización.
+- Contrato en dos formatos: detallado o compacto. Con las cláusulas iniciales, el compacto cabe en una hoja.
+- Los recibos muestran impuestos, pagos, saldo pendiente y, si lo hay, el importe pagado de más.
+
 **Operación diaria**
 - Incidencias con prioridad, proveedor, presupuesto, coste final, conversación, notas internas y fotos del inquilino.
 - Calendario con rentas, vencimientos de contrato, visitas e inspecciones.
@@ -79,6 +84,12 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 | ![Lista de recibos con su estado](docs/screenshots/cobros.png) | ![Calendario mensual con rentas y visitas](docs/screenshots/calendario.png) |
 | **Mantenimiento** | **Tema oscuro** |
 | ![Tablero de incidencias por estado](docs/screenshots/mantenimiento.png) | ![Panel en tema oscuro](docs/screenshots/panel-oscuro.png) |
+
+**Documentos en PDF**
+
+| Contrato compacto | Recibo | Factura electrónica |
+| --- | --- | --- |
+| ![Contrato de arrendamiento en una hoja con las firmas al final](docs/screenshots/pdf-contrato.png) | ![Recibo de renta pagado con el detalle de importes](docs/screenshots/pdf-recibo.png) | ![Factura electrónica aceptada con su código QR](docs/screenshots/pdf-factura.png) |
 
 <details>
 <summary>Vista en móvil</summary>
@@ -255,10 +266,10 @@ app/                  Panel web: vistas, formularios y cliente de la API
 backend/
   app/                Controladores, modelos y servicios de Laravel
   database/           Migraciones y seeders
-  resources/views/    Plantillas PDF de contratos y recibos
+  resources/views/    Plantillas PDF; el estilo común está en pdf/partials
   routes/             Rutas de la API y tareas programadas
   tests/              Pruebas de la API
-docs/                 OpenAPI, arquitectura, despliegue y capturas
+docs/                 OpenAPI, factura electrónica, arquitectura, despliegue y capturas
 tests/                Pruebas del panel
 ```
 
@@ -276,6 +287,7 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 - La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos, con el porcentaje vigente al consultar.
 - Rentora aplica los impuestos y textos que se configuran, pero no trae las normas de ningún país ni las comprueba. Conviene revisarlos con un asesor local.
 - Rentora no firma ni presenta facturas ante ninguna administración: lo hace un proveedor autorizado de cada país, que normalmente necesita un adaptador a su API. No genera formatos nacionales propios, como CFDI en México o Facturae en España.
+- Los XML cumplen el esquema de UBL 2.1, pero no se han validado con las reglas de negocio de EN 16931 y Peppol. Compruébalos en el entorno de pruebas del proveedor antes de emitir facturas reales.
 - El recargo por mora queda fuera de la factura electrónica y solo aparece en el recibo.
 - Cada organización trabaja con una moneda. Para países con monedas distintas, crea una organización por país.
 - No admite monedas de tres decimales, como el dinar kuwaití. El panel y los documentos están en español.
