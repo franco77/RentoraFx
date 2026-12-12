@@ -56,7 +56,7 @@ class RentalBillingProcessorTest extends TestCase
         $this->assertSame(['leases' => 1, 'generated' => 1, 'overdue' => 1, 'late_fees' => 0, 'closed' => 0, 'reminders' => 0, 'lease_expiries' => 0], $result);
         $this->assertDatabaseCount('invoices', 2);
         $this->assertDatabaseHas('invoices', ['lease_id' => $lease->id, 'period' => '2026-07-01', 'status' => 'overdue']);
-        $this->assertDatabaseHas('invoices', ['lease_id' => $lease->id, 'period' => '2026-08-01', 'status' => 'overdue']);
+        $this->assertSame('overdue', $lease->invoices()->whereDate('period', '2026-08-01')->value('status'));
         $this->assertDatabaseHas('audit_logs', ['action' => 'billing.rents_generated', 'entity_id' => $lease->id, 'actor_id' => null]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'billing.invoices_overdue', 'organization_id' => $organization->id, 'actor_id' => null]);
 

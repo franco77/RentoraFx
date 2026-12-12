@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,6 +54,7 @@ class TenantController extends Controller
                 'name' => $data['name'],
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
+                ...Arr::only($data, ['legal_name', 'billing_address']),
                 'role' => 'tenant',
                 'created_by' => $request->user()->id,
                 'status' => $data['status'],
@@ -90,6 +92,7 @@ class TenantController extends Controller
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
                 'status' => $data['status'],
+                ...Arr::only($data, ['legal_name', 'billing_address']),
             ];
             if (! empty($data['password'])) {
                 $attributes['password'] = $data['password'];
@@ -211,6 +214,8 @@ class TenantController extends Controller
             'name' => $tenant->name,
             'email' => $tenant->email,
             'phone' => $tenant->phone,
+            'legal_name' => $tenant->legal_name,
+            'billing_address' => $tenant->billing_address,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at,
             'profile' => [

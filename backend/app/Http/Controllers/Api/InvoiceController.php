@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\SystemSetting;
+use App\Models\TaxProfile;
 use App\Models\User;
 use App\Services\InvoiceLedger;
 use App\Services\ReceiptPdfService;
+use App\Support\Taxes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,10 +51,14 @@ class InvoiceController extends Controller
             'description' => ['required', 'string', 'max:220'],
             'amount_minor' => ['required', 'integer', 'min:1'],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'tax_profile_id' => ['nullable', 'uuid', Rule::exists('tax_profiles', 'id')->where('organization_id', $request->user()->organization_id)],
         ]);
+        $taxes = isset($data['tax_profile_id'])
+            ? TaxProfile::findOrFail($data['tax_profile_id'])->components
+            : Taxes::fromRate((float) ($data['tax_rate'] ?? 0), Taxes::defaultName($request->user()->organization_id));
 
         return $this->changeCharges($request, $invoice, 'invoice.charge_added', fn (Invoice $record) => $this->ledger
-            ->addLine($record, $data['type'], $data['description'], $data['amount_minor'], (float) ($data['tax_rate'] ?? 0)), 201);
+            ->addLine($record, $data['type'], $data['description'], $data['amount_minor'], $taxes), 201);
     }
 
     /** Quita un cargo añadido o condona el recargo por mora. La renta no se puede quitar. */
@@ -85,7 +91,7 @@ class InvoiceController extends Controller
         });
 
         return response()->json(['data' => $record->load('lines')->only([
-            'id', 'code', 'subtotal_minor', 'tax_minor', 'late_fee_minor', 'total_minor', 'balance_minor', 'currency', 'status', 'lines',
+            'id', 'code', 'subtotal_minor', 'tax_minor', 'withheld_minor', 'late_fee_minor', 'total_minor', 'balance_minor', 'currency', 'status', 'lines',
         ])], $status);
     }
 

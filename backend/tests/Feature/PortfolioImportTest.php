@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Property;
+use App\Models\TaxProfile;
 use App\Models\User;
 use App\Services\DepositService;
 use App\Services\Import\PortfolioSheets;
@@ -56,6 +57,31 @@ class PortfolioImportTest extends TestCase
         $this->send(new UploadedFile($path, 'plantilla.xlsx', null, null, true), true)->assertOk()
             ->assertJsonPath('data.can_import', false)->assertJsonPath('data.errors', [])->assertJsonPath('data.warnings', []);
         $this->as($this->tenant)->get('/api/v1/imports/portfolio/template')->assertForbidden();
+    }
+
+    public function test_contracts_can_use_a_tax_profile_by_name(): void
+    {
+        $profile = TaxProfile::create(['organization_id' => $this->admin->organization_id, 'name' => 'Local comercial', 'components' => [['name' => 'IVA', 'rate' => 21, 'kind' => 'added']]]);
+        $file = fn (string $name) => $this->workbook([
+            'Propiedades' => [
+                ['Código', 'Nombre', 'Tipo', 'Dirección', 'Ciudad', 'Correo del propietario'],
+                ['loc-1', 'Local', 'Local comercial', 'Gran Vía 2', 'Barcelona', $this->owner->email],
+            ],
+            'Inquilinos' => [
+                ['Nombre', 'Correo', 'Razón social', 'Domicilio fiscal', 'Tipo de documento'],
+                ['Lucía Pérez', 'lucia@ejemplo.com', 'Pérez SL', 'Calle Mayor 3', 'Cédula'],
+            ],
+            'Contratos' => [
+                ['Código', 'Código de la propiedad', 'Correo del inquilino', 'Inicio', 'Fin', 'Renta mensual', 'Perfil de impuestos'],
+                ['ctr-9', 'loc-1', 'lucia@ejemplo.com', '2026-06-01', '2027-05-31', 950, $name],
+            ],
+        ]);
+
+        $this->as($this->admin);
+        $this->send($file('Inventado'), false)->assertJsonPath('data.can_import', false);
+        $this->send($file('LOCAL comercial'), true)->assertCreated();
+        $this->assertSame($profile->id, Lease::where('code', 'CTR-9')->value('tax_profile_id'));
+        $this->assertDatabaseHas('users', ['email' => 'lucia@ejemplo.com', 'legal_name' => 'Pérez SL']);
     }
 
     public function test_a_portfolio_is_reviewed_first_and_then_created(): void

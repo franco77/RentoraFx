@@ -4,6 +4,8 @@ export const API_BASE_URL =
 export type Organization = {
   id: string;
   name: string;
+  legal_name?: string | null;
+  tax_id?: string | null;
   currency: string;
   country: string;
   timezone?: string;
@@ -14,6 +16,8 @@ export type Organization = {
 export type SettingsPayload = {
   organization: {
     name: string;
+    legal_name?: string | null;
+    tax_id?: string | null;
     country: string;
     currency: string;
     timezone: string;
@@ -21,7 +25,16 @@ export type SettingsPayload = {
     address?: string;
   };
   settings?: {
-    tax?: { name: string; rate: number; receipt_format: string };
+    tax?: { name?: string | null; id_label?: string | null; receipt_format?: string };
+    invoicing?: {
+      series?: string | null;
+      digits?: number;
+      yearly?: boolean;
+      issuer?: "organization" | "owner";
+      title?: string | null;
+      legal_text?: string | null;
+      next_number?: number;
+    };
     appearance?: {
       accent: string;
       logo_data_url?: string | null;
@@ -103,6 +116,35 @@ export type SettingsPayload = {
       lease_expiry_whatsapp: string;
     };
   };
+};
+
+export type TaxComponent = { name: string; rate: number; kind: "added" | "withheld" };
+export type TaxProfilePayload = { name: string; components: TaxComponent[]; legal_note: string | null; is_default: boolean; is_active: boolean };
+export type TaxProfile = TaxProfilePayload & { id: string };
+export type ContractClause = { title: string; body: string };
+export type ContractTemplatePayload = { name: string; title: string; clauses: ContractClause[]; is_default: boolean };
+export type ContractTemplate = ContractTemplatePayload & { id: string };
+export type ContractTemplateMeta = { variables: Record<string, string>; starter: { title: string; clauses: ContractClause[] } };
+export type LandlordPayload = { legal_name: string | null; tax_id: string | null; billing_address: string | null; invoice_series: string | null };
+export type Landlord = LandlordPayload & { id: string; name: string; email: string };
+export type TaxReportFilters = { from: string; to: string; owner_id?: string };
+export type TaxReport = {
+  from: string;
+  to: string;
+  taxes: { currency: string; kind: TaxComponent["kind"] | "none"; name: string; rate: number; base_minor: number; amount_minor: number }[];
+  totals: { currency: string; documents: number; base_minor: number; added_minor: number; withheld_minor: number; deductible_minor: number }[];
+};
+export type FiscalActions = {
+  taxProfiles: () => Promise<TaxProfile[]>;
+  saveTaxProfile: (id: string | null, payload: TaxProfilePayload) => Promise<void>;
+  deleteTaxProfile: (id: string) => Promise<void>;
+  contractTemplates: () => Promise<{ data: ContractTemplate[]; meta: ContractTemplateMeta }>;
+  saveContractTemplate: (id: string | null, payload: ContractTemplatePayload) => Promise<void>;
+  deleteContractTemplate: (id: string) => Promise<void>;
+  landlords: () => Promise<Landlord[]>;
+  saveLandlord: (id: string, payload: LandlordPayload) => Promise<Landlord>;
+  taxReport: (filters: TaxReportFilters) => Promise<TaxReport>;
+  downloadTaxBook: (filters: TaxReportFilters) => Promise<void>;
 };
 
 export type AutomationRunStatus = {
@@ -345,6 +387,8 @@ export type ApiTenant = {
   phone?: string | null;
   status: "active" | "inactive";
   created_at: string;
+  legal_name?: string | null;
+  billing_address?: string | null;
   profile: {
     document_type?: string | null;
     document_number_masked?: string | null;
@@ -370,6 +414,8 @@ export type TenantPayload = {
   password?: string;
   document_type?: string | null;
   document_number?: string | null;
+  legal_name?: string | null;
+  billing_address?: string | null;
   preferred_channel: ApiTenant["profile"]["preferred_channel"];
   emergency_contact?: { name?: string; phone?: string } | null;
   notes?: string | null;
@@ -380,6 +426,7 @@ export type ApiInvoice = {
   code: string;
   period: string;
   due_at: string;
+  withheld_minor?: number;
   total_minor: number;
   balance_minor: number;
   currency: string;
@@ -403,6 +450,7 @@ export type ApiInvoice = {
     description: string;
     unit_amount_minor: number;
     tax_rate: string | number;
+    taxes?: (TaxComponent & { amount_minor: number })[] | null;
     total_minor: number;
   }[];
 };
@@ -412,6 +460,7 @@ export type InvoiceChargePayload = {
   description: string;
   amount_minor: number;
   tax_rate?: number;
+  tax_profile_id?: string;
 };
 
 export type TerminationSettlement = {
@@ -631,6 +680,8 @@ export type ApiContract = {
   late_fee_type: "none" | "fixed" | "percentage";
   late_fee_value: string | number;
   tax_rate: string | number;
+  tax_profile_id?: string | null;
+  contract_template_id?: string | null;
   currency: string;
   terms?: { notice_days?: number; conditions?: string } | null;
   previous_lease_id?: string | null;
@@ -689,6 +740,8 @@ export type ContractPayload = {
   late_fee_type: "none" | "fixed" | "percentage";
   late_fee_value?: number;
   tax_rate?: number;
+  tax_profile_id?: string | null;
+  contract_template_id?: string | null;
   currency?: string;
   terms?: { notice_days?: number; conditions?: string };
   status: "draft" | "active" | "terminated";
@@ -744,6 +797,12 @@ export class ApiError extends Error {
   ) {
     super(body.message ?? "No se pudo completar la solicitud.");
   }
+}
+
+/** Primer error de validación o, si no hay, el mensaje de la respuesta. */
+export function apiErrorMessage(caught: unknown, fallback: string) {
+  const validation = caught instanceof ApiError && caught.body.errors ? Object.values(caught.body.errors).flat()[0] : null;
+  return validation ?? (caught instanceof Error ? caught.message : fallback);
 }
 
 const AUTH_FAILURE_EVENT = "rentora:unauthenticated";
@@ -1379,6 +1438,34 @@ export async function downloadOwnerStatement(token: string, month: string, owner
   link.download = `liquidacion-${month}.pdf`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const taxQuery = (filters: TaxReportFilters) => new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
+
+export function createFiscalActions(token: string): FiscalActions {
+  const save = <T>(path: string, id: string | null, payload: object) => request<{ data: T }>(id ? `${path}/${id}` : path, { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, token);
+  const remove = async (path: string) => { await request<null>(path, { method: "DELETE" }, token); };
+  return {
+    taxProfiles: async () => (await request<{ data: TaxProfile[] }>("/tax-profiles", {}, token)).data,
+    saveTaxProfile: async (id, payload) => { await save("/tax-profiles", id, payload); },
+    deleteTaxProfile: (id) => remove(`/tax-profiles/${id}`),
+    contractTemplates: () => request("/contract-templates", {}, token),
+    saveContractTemplate: async (id, payload) => { await save("/contract-templates", id, payload); },
+    deleteContractTemplate: (id) => remove(`/contract-templates/${id}`),
+    landlords: async () => (await request<{ data: Landlord[] }>("/landlords", {}, token)).data,
+    saveLandlord: async (id, payload) => (await save<Landlord>("/landlords", id, payload)).data,
+    taxReport: async (filters) => (await request<{ data: TaxReport }>(`/reports/taxes?${taxQuery(filters)}`, {}, token)).data,
+    downloadTaxBook: async (filters) => {
+      const response = await fetch(`${API_BASE_URL}/reports/taxes.csv?${taxQuery(filters)}`, { headers: { Accept: "text/csv", Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+      const url = URL.createObjectURL(await response.blob());
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = `impuestos-${filters.from}-a-${filters.to}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  };
 }
 
 export function addInvoiceCharge(token: string, invoiceId: string, payload: InvoiceChargePayload): Promise<{ data: ApiInvoice }> {

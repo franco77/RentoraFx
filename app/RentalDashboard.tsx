@@ -59,6 +59,9 @@ import DepositModal from "./DepositModal";
 import InvoiceDetailModal from "./InvoiceDetailModal";
 import RentAdjustmentModal from "./RentAdjustmentModal";
 import { OverduePanel, OwnerStatementPanel } from "./ReportPanels";
+import FiscalSettings from "./FiscalSettings";
+import TaxReportPanel from "./TaxReportPanel";
+import { countryOptions, currencyOptions, timezoneOptions } from "./regions";
 import TerminateContractModal from "./TerminateContractModal";
 import PaymentFormModal from "./PaymentFormModal";
 import { formatMoney, todayKey } from "./billingLabels";
@@ -79,6 +82,7 @@ import PortfolioDashboard from "./PortfolioDashboard";
 import { ApiError } from "./api";
 import type {
   ApiAuditLog,
+  FiscalActions,
   ApiContract,
   ApiDeposit,
   OwnerStatement,
@@ -155,6 +159,7 @@ type RentalDashboardProps = {
   onDeleteProperty: (propertyId: string) => Promise<void>;
   propertyPhotos: PropertyPhotoActions;
   portfolioImport: PortfolioImportActions;
+  fiscal: FiscalActions;
   onCreateTenant: (payload: TenantPayload) => Promise<void>;
   onUpdateTenant: (tenantId: string, payload: TenantPayload) => Promise<void>;
   onDeleteTenant: (tenantId: string) => Promise<void>;
@@ -1773,6 +1778,7 @@ function TicketCard({
 
 function ReportsView({
   user,
+  fiscal,
   onLoadOwnerStatement,
   onDownloadOwnerStatement,
   summary,
@@ -1783,6 +1789,7 @@ function ReportsView({
   onExport,
 }: {
   user: AuthUser;
+  fiscal: FiscalActions;
   onLoadOwnerStatement: (month: string, ownerId?: string) => Promise<OwnerStatement>;
   onDownloadOwnerStatement: (month: string, ownerId?: string) => Promise<void>;
   summary: DashboardSummary | null;
@@ -1872,6 +1879,7 @@ function ReportsView({
         {!periodIsValid && <p className="report-filter-error">La fecha “Desde” no puede ser posterior a “Hasta”.</p>}
       </section>
       <OwnerStatementPanel user={user} properties={properties} onLoad={onLoadOwnerStatement} onDownload={onDownloadOwnerStatement} />
+      <TaxReportPanel user={user} properties={properties} fiscal={fiscal} />
       <OverduePanel contracts={contracts} currency={currency} />
       <article className="content-card report-property-analysis">
         <div className="section-head"><div><span>RENTABILIDAD POR PROPIEDAD</span><h3>Flujo neto y retorno registrado</h3></div><small>Basado en cobros confirmados y gastos contabilizados</small></div>
@@ -1885,8 +1893,15 @@ function ReportsView({
 function buildSettingsDraft(settings: GlobalSettings): Record<string, string | boolean> {
   const methods = settings.payments?.methods ?? ["bank_transfer", "card"];
   return {
-    tax_name: settings.tax?.name ?? "IVA",
-    tax_rate: String(settings.tax?.rate ?? 21),
+    tax_name: settings.tax?.name ?? "",
+    tax_id_label: settings.tax?.id_label ?? "",
+    invoice_series: settings.invoicing?.series ?? "",
+    invoice_digits: String(settings.invoicing?.digits ?? 5),
+    invoice_yearly: settings.invoicing?.yearly ?? true,
+    invoice_issuer: settings.invoicing?.issuer ?? "organization",
+    invoice_title: settings.invoicing?.title ?? "",
+    invoice_legal_text: settings.invoicing?.legal_text ?? "",
+    invoice_next_number: "",
     receipt_format: settings.tax?.receipt_format ?? "Clásico profesional",
     contract_format: settings.documents?.contract_format ?? "professional",
     contract_footer: settings.documents?.footer_text ?? "Documento generado por Rentora",
@@ -1956,6 +1971,7 @@ function SettingsView({
   onCreateApiKey,
   onRevokeApiKey,
   protectedAccounts,
+  fiscalSettings,
 }: {
   organization: AuthUser["organization"];
   settings: GlobalSettings;
@@ -1974,6 +1990,7 @@ function SettingsView({
   onCreateApiKey?: (payload: { name: string; scope: "read" | "read_write" }) => Promise<{ data: ApiKey & { token: string } }>;
   onRevokeApiKey?: (id: string) => Promise<void>;
   protectedAccounts: ReactNode;
+  fiscalSettings: ReactNode;
 }) {
   const [accent, setAccent] = useState(settings.appearance?.accent ?? "#3874ff");
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.appearance?.logo_data_url ?? null);
@@ -2046,6 +2063,15 @@ function SettingsView({
       setAccessForm(null);
     } catch { notify("No se pudo crear la clave API."); }
   };
+  const invoiceSeries = String(settingsDraft.invoice_series).trim().toUpperCase() || "REC";
+  // Cada serie lleva su cuenta, y la anual también: al cambiarlas se empieza de nuevo.
+  const keepsCounter = invoiceSeries === (settings.invoicing?.series || "REC") && settingsDraft.invoice_yearly === (settings.invoicing?.yearly ?? true);
+  const continuingNumber = keepsCounter ? settings.invoicing?.next_number ?? 1 : 1;
+  const invoiceExample = [
+    invoiceSeries,
+    ...(settingsDraft.invoice_yearly === true ? [todayKey().slice(0, 4)] : []),
+    String(settingsDraft.invoice_next_number || continuingNumber).padStart(Math.min(10, Number(settingsDraft.invoice_digits) || 1), "0"),
+  ].join("-");
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaveError(null);
@@ -2061,12 +2087,27 @@ function SettingsView({
     try {
       await onSave({
         organization: {
-          name: String(form.get("name")), country: String(form.get("country")),
+          name: String(form.get("name")),
+          legal_name: String(form.get("legal_name")).trim() || null, tax_id: String(form.get("tax_id")).trim() || null,
+          country: String(form.get("country")),
           currency: String(form.get("currency")), timezone: String(form.get("timezone")),
           phone: String(form.get("phone")) || undefined, address: String(form.get("address")) || undefined,
         },
         settings: {
-          tax: { name: String(settingsDraft.tax_name), rate: Number(settingsDraft.tax_rate), receipt_format: String(settingsDraft.receipt_format) },
+          tax: {
+            name: String(settingsDraft.tax_name).trim() || null,
+            id_label: String(settingsDraft.tax_id_label).trim() || null,
+            receipt_format: String(settingsDraft.receipt_format),
+          },
+          invoicing: {
+            series: String(settingsDraft.invoice_series).trim().toUpperCase() || null,
+            digits: Number(settingsDraft.invoice_digits),
+            yearly: settingsDraft.invoice_yearly === true,
+            issuer: settingsDraft.invoice_issuer as "organization" | "owner",
+            title: String(settingsDraft.invoice_title).trim() || null,
+            legal_text: String(settingsDraft.invoice_legal_text).trim() || null,
+            ...(settingsDraft.invoice_next_number ? { next_number: Number(settingsDraft.invoice_next_number) } : {}),
+          },
           appearance: {
             accent,
             logo_data_url: logoDataUrl,
@@ -2183,24 +2224,30 @@ function SettingsView({
               />
             </div>
             <div className="col-md-6">
+              <label className="form-label" htmlFor="organization-legal-name">Razón social</label>
+              <input id="organization-legal-name" className="form-control" name="legal_name" maxLength={160} defaultValue={organization.legal_name ?? ""} placeholder={organization.name} />
+            </div>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="organization-tax-id">{settings.tax?.id_label || "Identificación fiscal"}</label>
+              <input id="organization-tax-id" className="form-control" name="tax_id" maxLength={80} defaultValue={organization.tax_id ?? ""} autoComplete="off" />
+            </div>
+            <div className="col-md-6">
               <label className="form-label">País</label>
               <select className="form-select" name="country" defaultValue={organization.country}>
-                <option value="ES">España</option>
-                <option value="MX">México</option>
-                <option value="CO">Colombia</option>
-                <option value="US">Estados Unidos</option>
+                {countryOptions(organization.country).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </div>
             <div className="col-md-6">
               <label className="form-label">Moneda</label>
               <select className="form-select" name="currency" defaultValue={organization.currency}>
-                <option value="EUR">EUR</option><option value="USD">USD</option><option value="MXN">MXN</option><option value="COP">COP</option>
+                {currencyOptions(organization.currency).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
+              <small className="settings-help">Se usa en los contratos nuevos. Los existentes conservan la suya.</small>
             </div>
             <div className="col-md-6">
               <label className="form-label">Zona horaria</label>
               <select className="form-select" name="timezone" defaultValue={organization.timezone ?? "Europe/Madrid"}>
-                <option value="Europe/Madrid">Europe/Madrid (UTC+2)</option><option value="America/Mexico_City">America/Mexico_City</option><option value="America/Bogota">America/Bogota</option>
+                {timezoneOptions(organization.timezone ?? "Europe/Madrid").map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </div>
             <div className="col-md-6">
@@ -2279,24 +2326,46 @@ function SettingsView({
           <div className="settings-heading">
             <div>
               <h3>Fiscalidad y documentos</h3>
-              <p>Impuestos y formatos predeterminados para operaciones.</p>
+              <p>Adáptalos a tu país. Confirma tipos, numeración y textos con tu asesor: Rentora aplica lo que configures.</p>
             </div>
           </div>
           <div className="row g-3">
-            <div className="col-md-3">
-              <label className="form-label">Impuesto</label>
-              <select className="form-select" name="tax_name" value={String(settingsDraft.tax_name)} onChange={(event) => setDraftValue("tax_name", event.target.value)}>
-                <option>IVA</option>
-                <option>GST</option>
-                <option>Sin impuesto</option>
-              </select>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="tax_id_label">Nombre de la identificación fiscal</label>
+              <input id="tax_id_label" className="form-control" value={String(settingsDraft.tax_id_label)} onChange={(event) => setDraftValue("tax_id_label", event.target.value)} maxLength={40} placeholder="NIF, RFC, NIT, RUT…" />
+              <small className="settings-help">Así aparecerá en recibos y contratos.</small>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="tax_name">Nombre del impuesto general</label>
+              <input id="tax_name" className="form-control" value={String(settingsDraft.tax_name)} onChange={(event) => setDraftValue("tax_name", event.target.value)} maxLength={40} placeholder="Impuesto" />
+              <small className="settings-help">Para contratos con un solo porcentaje, sin perfil.</small>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="invoice_issuer">Los recibos se emiten en nombre de</label>
+              <select id="invoice_issuer" className="form-select" value={String(settingsDraft.invoice_issuer)} onChange={(event) => setDraftValue("invoice_issuer", event.target.value)}><option value="organization">La organización</option><option value="owner">El propietario de la propiedad</option></select>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="invoice_title">Título del documento</label>
+              <input id="invoice_title" className="form-control" value={String(settingsDraft.invoice_title)} onChange={(event) => setDraftValue("invoice_title", event.target.value)} maxLength={80} placeholder="Recibo de renta" />
             </div>
             <div className="col-md-3">
-              <label className="form-label">Porcentaje</label>
-              <div className="input-group">
-                <input className="form-control" name="tax_rate" value={String(settingsDraft.tax_rate)} onChange={(event) => setDraftValue("tax_rate", event.target.value)} />
-                <span className="input-group-text">%</span>
-              </div>
+              <label className="form-label" htmlFor="invoice_series">Serie</label>
+              <input id="invoice_series" className="form-control" value={String(settingsDraft.invoice_series)} onChange={(event) => setDraftValue("invoice_series", event.target.value)} maxLength={12} pattern="[A-Za-z0-9]+" title="Solo letras y números" placeholder="REC" />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label" htmlFor="invoice_digits">Cifras</label>
+              <input id="invoice_digits" className="form-control" value={String(settingsDraft.invoice_digits)} onChange={(event) => setDraftValue("invoice_digits", event.target.value)} type="number" min="1" max="10" required />
+            </div>
+            <div className="col-md-3">
+              <label className="form-label" htmlFor="invoice_next_number">Próximo número</label>
+              <input id="invoice_next_number" className="form-control" value={String(settingsDraft.invoice_next_number)} onChange={(event) => setDraftValue("invoice_next_number", event.target.value)} type="number" min="1" max="999999999" placeholder={String(continuingNumber)} aria-describedby="invoice-number-hint" />
+              <small id="invoice-number-hint" className="settings-help">Rellénalo solo para continuar la de otro sistema.</small>
+            </div>
+            <div className="col-md-3 fiscal-preview"><span>Próximo recibo</span><strong>{invoiceExample}</strong></div>
+            <div className="col-12 settings-check"><label><input type="checkbox" checked={settingsDraft.invoice_yearly === true} onChange={(event) => setDraftValue("invoice_yearly", event.target.checked)} /> Reiniciar la numeración cada año</label></div>
+            <div className="col-12">
+              <label className="form-label" htmlFor="invoice_legal_text">Texto legal de los recibos</label>
+              <textarea id="invoice_legal_text" className="form-control" rows={2} maxLength={1000} value={String(settingsDraft.invoice_legal_text)} onChange={(event) => setDraftValue("invoice_legal_text", event.target.value)} />
             </div>
             <div className="col-md-3">
               <label className="form-label">Formato de recibo</label>
@@ -2317,6 +2386,7 @@ function SettingsView({
               <input className="form-control" name="contract_footer" value={String(settingsDraft.contract_footer)} onChange={(event) => setDraftValue("contract_footer", event.target.value)} maxLength={160} />
             </div>
           </div>
+          {fiscalSettings}
         </article>
         <article className="settings-section" id="settings-payments">
           <div className="settings-heading"><div><h3>Pagos y cobros</h3><p>Activa los métodos disponibles para tus inquilinos.</p></div></div>
@@ -2497,6 +2567,8 @@ function SettingsView({
                 "billing.rents_generated": "Rentas generadas automáticamente", "billing.invoices_overdue": "Recibos marcados como atrasados",
                 "notification.reminders_queued": "Recordatorios de renta en cola", "notification.lease_expiry_queued": "Avisos de vencimiento de contrato en cola", "notification.read": "Notificación marcada como leída", "notification.read_all": "Notificaciones marcadas como leídas",
                 "report.financial_exported": "Reporte financiero exportado", "report.owner_statement_downloaded": "Liquidación al propietario descargada",
+                "report.tax_book_exported": "Libro de impuestos descargado", "tax_profile.saved": "Perfil de impuestos guardado", "tax_profile.deleted": "Perfil de impuestos eliminado",
+                "contract_template.saved": "Plantilla de contrato guardada", "contract_template.deleted": "Plantilla de contrato eliminada", "landlord.fiscal_updated": "Datos fiscales de propietario actualizados",
                 "property.photo_added": "Foto de propiedad añadida", "property.photos_reordered": "Fotos de propiedad ordenadas", "property.photo_deleted": "Foto de propiedad eliminada", "portfolio.imported": "Cartera importada desde Excel",
                 "lease.terminated": "Contrato finalizado", "lease.closed": "Contrato cerrado en su fecha", "lease.rent_adjusted": "Renta actualizada", "lease.rent_adjustment_removed": "Actualización de renta quitada",
                 "payment.reported": "Pago comunicado por el inquilino", "payment.confirmed": "Pago comunicado confirmado", "payment.rejected": "Pago comunicado rechazado",
@@ -2555,6 +2627,7 @@ export default function RentalDashboard({
   onDeleteProperty,
   propertyPhotos,
   portfolioImport,
+  fiscal,
   onCreateTenant,
   onUpdateTenant,
   onDeleteTenant,
@@ -3172,8 +3245,8 @@ export default function RentalDashboard({
             <TicketsView data={liveTickets} onOpen={setTicketDetail} />
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
-          {page === "reportes" && <ReportsView user={user} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
-          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} protectedAccounts={user.role === "admin" ? <ProtectedAccounts currentUserId={user.id} onLoad={onLoadProtectedAccounts} onReset={onResetTwoFactor} notify={notify} /> : null} />}
+          {page === "reportes" && <ReportsView user={user} fiscal={fiscal} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
+          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} protectedAccounts={user.role === "admin" ? <ProtectedAccounts currentUserId={user.id} onLoad={onLoadProtectedAccounts} onReset={onResetTwoFactor} notify={notify} /> : null} fiscalSettings={user.role === "admin" ? <FiscalSettings actions={fiscal} idLabel={globalSettings.tax?.id_label || "Identificación fiscal"} notify={notify} /> : null} />}
         </div>
       </main>
 
@@ -3318,6 +3391,7 @@ export default function RentalDashboard({
           properties={liveProperties ?? []}
           tenants={liveTenants ?? []}
           organization={user.organization}
+          fiscal={fiscal}
           onClose={() => setContractEditor(null)}
           onSubmit={saveContract}
         />
@@ -3327,6 +3401,7 @@ export default function RentalDashboard({
           invoice={invoiceDetail}
           contract={invoiceContract}
           canManage={user.role !== "tenant"}
+          fiscal={fiscal}
           onAddCharge={onAddInvoiceCharge}
           onRemoveCharge={onRemoveInvoiceCharge}
           onReversePayment={onReversePayment}

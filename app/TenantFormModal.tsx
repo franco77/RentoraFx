@@ -5,6 +5,11 @@ import { LoaderCircle, Save, UserRound, X } from "lucide-react";
 import { ApiError } from "./api";
 import type { ApiTenant, TenantPayload } from "./api";
 
+/** Solo son sugerencias: cada país tiene los suyos y se puede escribir cualquiera. */
+const documentTypes = ["DNI", "Pasaporte", "Cédula", "NIE", "NIF", "RFC", "CURP", "NIT", "RUT", "RUC", "CUIT", "CPF", "SSN"];
+/** Códigos que guardaba la lista cerrada anterior. */
+const documentTypeLabels: Record<string, string> = { PASSPORT: "Pasaporte", TAX_ID: "Identificación fiscal" };
+
 type TenantFormModalProps = {
   tenant: ApiTenant | null;
   onClose: () => void;
@@ -45,6 +50,8 @@ export default function TenantFormModal({
           ? { name: emergencyName, phone: emergencyPhone }
           : null,
       notes: text("notes") || null,
+      legal_name: text("legal_name") || null,
+      billing_address: text("billing_address") || null,
       ...(password ? { password } : {}),
       ...(documentNumber ? { document_number: documentNumber } : {}),
     };
@@ -98,7 +105,7 @@ export default function TenantFormModal({
 
         <div className="property-form-grid">
           <div className="field-group field-span-2">
-            <label htmlFor="tenant-name">Nombre completo o razón social</label>
+            <label htmlFor="tenant-name">Nombre completo</label>
             <input
               id="tenant-name"
               name="name"
@@ -156,16 +163,15 @@ export default function TenantFormModal({
           </div>
           <div className="field-group">
             <label htmlFor="tenant-document-type">Tipo de documento</label>
-            <select
+            <input
               id="tenant-document-type"
               name="document_type"
-              defaultValue={tenant?.profile.document_type ?? "DNI"}
-            >
-              <option value="DNI">DNI</option>
-              <option value="NIE">NIE</option>
-              <option value="PASSPORT">Pasaporte</option>
-              <option value="TAX_ID">Identificación fiscal</option>
-            </select>
+              list="tenant-document-types"
+              defaultValue={documentTypeLabels[tenant?.profile.document_type ?? ""] ?? tenant?.profile.document_type ?? ""}
+              placeholder="DNI, cédula, pasaporte…"
+              maxLength={40}
+            />
+            <datalist id="tenant-document-types">{documentTypes.map((type) => <option key={type} value={type} />)}</datalist>
           </div>
           <div className="field-group">
             <label htmlFor="tenant-document">Número de documento</label>
@@ -178,6 +184,16 @@ export default function TenantFormModal({
               maxLength={120}
             />
             {tenant && <small>Déjalo vacío para conservar el actual.</small>}
+          </div>
+          <div className="field-group">
+            <label htmlFor="tenant-legal-name">Razón social</label>
+            <input id="tenant-legal-name" name="legal_name" defaultValue={tenant?.legal_name ?? ""} maxLength={160} />
+            <small>Solo si los recibos van a nombre de una empresa.</small>
+          </div>
+          <div className="field-group field-span-2">
+            <label htmlFor="tenant-billing-address">Domicilio fiscal</label>
+            <input id="tenant-billing-address" name="billing_address" defaultValue={tenant?.billing_address ?? ""} maxLength={500} />
+            <small>Si lo dejas vacío no aparecerá en los documentos.</small>
           </div>
           <div className="field-group">
             <label htmlFor="tenant-password">

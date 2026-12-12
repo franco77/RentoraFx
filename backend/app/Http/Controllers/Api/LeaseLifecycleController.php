@@ -7,6 +7,7 @@ use App\Models\Lease;
 use App\Services\AuditTrail;
 use App\Services\EventNotifier;
 use App\Services\LeaseTerminationService;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,7 +75,7 @@ class LeaseLifecycleController extends Controller
 
             $previous = $record->rentFor($from);
             $new = isset($data['percentage'])
-                ? (int) round($previous * (1 + (float) $data['percentage'] / 100))
+                ? Money::round($previous * (1 + (float) $data['percentage'] / 100), $record->currency)
                 : (int) $data['new_rent_minor'];
             abort_if($new < 1 || $new === $previous, 422, 'La nueva renta debe ser distinta de la actual.');
             $adjustment = $record->rentAdjustments()->create([

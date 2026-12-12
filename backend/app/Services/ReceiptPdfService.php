@@ -4,17 +4,22 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Organization;
+use App\Support\Money;
+use App\Support\Taxes;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class ReceiptPdfService
 {
+    public function __construct(private readonly FiscalIdentity $identity) {}
+
     public function render(Invoice $invoice, Organization $organization, array $settings = []): DomPdfWrapper
     {
         $invoice->loadMissing([
-            'lease.property.owner:id,name,email,phone',
-            'lease.tenant:id,name,email,phone',
+            'lease.property.owner',
+            'lease.tenant.tenantProfile',
             'payments' => fn ($query) => $query->where('status', 'succeeded')->orderBy('paid_at'),
         ]);
 
@@ -30,30 +35,31 @@ class ReceiptPdfService
 
         $payments = $invoice->payments->where('status', 'succeeded')->values();
         $charges = $invoice->lines()->where('type', '!=', 'late_fee')->get();
-        $uniformTax = $charges->map(fn ($line) => (float) $line->tax_rate)->unique()->count() <= 1;
         $paidMinor = $payments->sum('amount_minor');
-        $taxName = Str::limit((string) data_get($settings, 'tax.name', 'Impuesto'), 40, '');
-        $taxRate = (float) data_get($invoice->fiscal_snapshot, 'tax_rate', 0);
+        $parties = $this->identity->forInvoice($invoice);
+        // Un documento emitido conserva su título y sus textos aunque cambie la configuración.
+        $document = data_get($invoice->fiscal_snapshot, 'document', []);
 
         return Pdf::loadView('pdf.receipt', [
             'invoice' => $invoice,
             'organization' => $organization,
-            'owner' => $invoice->lease->property->owner,
-            'tenant' => $invoice->lease->tenant,
+            'issuer' => $parties['issuer'],
+            'customer' => $parties['customer'],
+            'idLabel' => data_get($document, 'id_label') ?: data_get($settings, 'tax.id_label') ?: 'Identificación fiscal',
+            'title' => data_get($document, 'title') ?: 'Recibo de renta',
+            'legalNote' => data_get($invoice->fiscal_snapshot, 'legal_note'),
+            'legalText' => data_get($document, 'legal_text'),
             'property' => $invoice->lease->property,
             'accent' => $accent,
             'logoDataUrl' => $logoDataUrl,
             'footerText' => Str::limit((string) data_get($settings, 'documents.footer_text', 'Documento generado por Rentora'), 160, ''),
-            'receiptFormat' => (string) data_get($settings, 'tax.receipt_format', 'Clasico profesional'),
-            'taxName' => $taxName ?: 'Impuesto',
-            'taxRate' => $uniformTax ? $taxRate : null,
+            'taxes' => $this->taxes($invoice, $charges, (string) (data_get($settings, 'tax.name') ?: 'Impuesto')),
             'charges' => $charges->map(fn ($line) => [
                 'description' => $line->description,
                 'is_rent' => $line->type === 'rent',
                 'amount' => $this->money((int) $line->unit_amount_minor, $invoice->currency),
             ]),
             'subtotal' => $this->money((int) $invoice->subtotal_minor, $invoice->currency),
-            'taxAmount' => $this->money((int) $invoice->tax_minor, $invoice->currency),
             'lateFee' => $this->money((int) $invoice->late_fee_minor, $invoice->currency),
             'total' => $this->money((int) $invoice->total_minor, $invoice->currency),
             'paid' => $this->money((int) $paidMinor, $invoice->currency),
@@ -68,9 +74,25 @@ class ReceiptPdfService
         ])->setPaper('a4');
     }
 
+    /** Un renglón por impuesto y porcentaje. Los recibos antiguos solo guardaban el total. */
+    private function taxes(Invoice $invoice, Collection $charges, string $defaultName): array
+    {
+        return $charges
+            ->flatMap(fn ($line) => $line->taxes ?? array_map(
+                fn (array $tax) => [...$tax, 'amount_minor' => $line->total_minor - $line->unit_amount_minor],
+                Taxes::fromRate((float) $line->tax_rate, $defaultName),
+            ))
+            ->groupBy(fn (array $tax) => "{$tax['kind']}|{$tax['name']}|{$tax['rate']}")
+            ->map(fn (Collection $group) => [
+                'label' => $group[0]['name'].' ('.Taxes::rate($group[0]['rate']).' %)'.($group[0]['kind'] === 'withheld' ? ', retención' : ''),
+                'amount' => $this->money(($group[0]['kind'] === 'withheld' ? -1 : 1) * $group->sum('amount_minor'), $invoice->currency),
+            ])
+            ->values()->all();
+    }
+
     private function money(int $minor, string $currency): string
     {
-        return number_format($minor / 100, 2, ',', '.').' '.strtoupper($currency);
+        return Money::format($minor, $currency);
     }
 
     private function statusLabel(string $status): string

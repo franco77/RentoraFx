@@ -137,6 +137,7 @@ import {
   disableTwoFactor,
   getProtectedAccounts,
   resetAccountTwoFactor,
+  createFiscalActions,
   type TwoFactorActions,
 } from "./api";
 
@@ -267,6 +268,7 @@ export default function RentoraApp() {
       if (session) persist({ ...session, user: { ...session.user, two_factor_enabled: false } });
     },
   }), [persist, session, token]);
+  const fiscal = useMemo(() => createFiscalActions(token), [token]);
   const handleLoadProtectedAccounts = useCallback(() => getProtectedAccounts(token), [token]);
   const handleResetTwoFactor = useCallback((userId: string, password: string) => resetAccountTwoFactor(token, userId, password), [token]);
 
@@ -652,6 +654,7 @@ export default function RentoraApp() {
       onDeleteProperty={handleDeleteProperty}
       propertyPhotos={propertyPhotos}
       portfolioImport={portfolioImport}
+      fiscal={fiscal}
       onCreateTenant={handleCreateTenant}
       onUpdateTenant={handleUpdateTenant}
       onDeleteTenant={handleDeleteTenant}

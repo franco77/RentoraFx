@@ -224,6 +224,8 @@ class LeaseController extends Controller
                 'late_fee_type' => $original->late_fee_type,
                 'late_fee_value' => $original->late_fee_value,
                 'tax_rate' => $original->tax_rate,
+                'tax_profile_id' => $original->tax_profile_id,
+                'contract_template_id' => $original->contract_template_id,
                 'currency' => $original->currency,
                 'terms' => $original->terms,
                 'status' => 'draft',
@@ -352,7 +354,13 @@ class LeaseController extends Controller
             'tenant_id' => ['required', 'uuid'],
             'currency' => ['nullable', 'string', 'size:3'],
             'terms' => ['nullable', 'array'],
+            'tax_profile_id' => ['nullable', 'uuid', Rule::exists('tax_profiles', 'id')->where('organization_id', $request->user()->organization_id)],
+            'contract_template_id' => ['nullable', 'uuid', Rule::exists('contract_templates', 'id')->where('organization_id', $request->user()->organization_id)],
         ]);
+        // Activo, el texto del contrato ya está fijado.
+        if ($lease && $lease->status !== 'draft') {
+            unset($data['contract_template_id']);
+        }
         // Son opcionales, pero la base no admite nulos. Al editar, omitirlos conserva su valor.
         foreach (['deposit_minor', 'late_fee_value', 'tax_rate'] as $field) {
             if (! $lease || array_key_exists($field, $data)) {
@@ -380,7 +388,9 @@ class LeaseController extends Controller
                 return true;
             }
         }
-        if ((float) $lease->tax_rate !== (float) ($data['tax_rate'] ?? 0)) {
+        // Con perfil fiscal el porcentaje no se usa, y cambiar de perfil solo afecta a recibos futuros.
+        $usesProfile = array_key_exists('tax_profile_id', $data) ? $data['tax_profile_id'] : $lease->tax_profile_id;
+        if (! $usesProfile && (float) $lease->tax_rate !== (float) ($data['tax_rate'] ?? 0)) {
             return true;
         }
         if (strtoupper($lease->currency) !== strtoupper($data['currency'] ?? '')) {
@@ -411,10 +421,10 @@ class LeaseController extends Controller
             'property:id,owner_id,name,code,status,address_line,city,region,postal_code,country',
             'property.owner:id,name,email,phone',
             'tenant:id,name,email,phone',
-            'invoices:id,lease_id,code,period,due_at,subtotal_minor,tax_minor,late_fee_minor,total_minor,balance_minor,currency,status',
+            'invoices:id,lease_id,code,period,due_at,subtotal_minor,tax_minor,withheld_minor,late_fee_minor,total_minor,balance_minor,currency,status',
             'invoices.payments:id,invoice_id,amount_minor,paid_at,method,provider,provider_reference,status,notes,reversed_at,reversal_reason',
             'invoices.payments.documents:id,payment_id,name',
-            'invoices.lines:id,invoice_id,type,description,unit_amount_minor,tax_rate,total_minor',
+            'invoices.lines:id,invoice_id,type,description,unit_amount_minor,tax_rate,taxes,total_minor',
             'rentAdjustments' => fn ($query) => $query->orderBy('effective_from'),
         ];
     }
@@ -448,6 +458,8 @@ class LeaseController extends Controller
             'late_fee_type' => $lease->late_fee_type,
             'late_fee_value' => $lease->late_fee_value,
             'tax_rate' => $lease->tax_rate,
+            'tax_profile_id' => $lease->tax_profile_id,
+            'contract_template_id' => $lease->contract_template_id,
             'currency' => $lease->currency,
             'terms' => $lease->terms,
             'previous_lease_id' => $lease->previous_lease_id,

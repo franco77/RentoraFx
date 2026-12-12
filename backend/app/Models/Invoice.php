@@ -7,9 +7,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Invoice extends BaseModel
 {
+    protected $hidden = ['parties'];
+
     protected function casts(): array
     {
-        return ['period' => 'date', 'issued_at' => 'date', 'due_at' => 'date', 'fiscal_snapshot' => 'array', 'late_fee_checked_at' => 'datetime'];
+        return ['period' => 'date', 'issued_at' => 'date', 'due_at' => 'date', 'fiscal_snapshot' => 'array', 'late_fee_checked_at' => 'datetime', 'parties' => 'encrypted:array'];
     }
 
     public function lease(): BelongsTo

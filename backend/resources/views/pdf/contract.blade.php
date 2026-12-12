@@ -33,11 +33,14 @@
         .summary-label { display: inline-block; width: 36%; color: #6e7891; font-size: 7px; text-transform: uppercase; }
         .summary-value { color: #141824; font-size: 10px; font-weight: bold; }
         .property-box { padding: 12px 14px; border: 1px solid #dfe3eb; background: #fbfcfe; }
-        .clause { position: relative; margin-bottom: 12px; page-break-inside: avoid; }
-        .clause-number { position: absolute; top: 0; left: 0; width: 22px; height: 22px; border-radius: 11px; color: #fff; background: {{ $accent }}; font-size: 8px; font-weight: bold; line-height: 22px; text-align: center; }
+        .clause { position: relative; margin-bottom: 12px; }
+        .clause h3 { page-break-after: avoid; }
+        .clause-body { white-space: pre-line; }
+        .clause-number { position: absolute; top: 0; left: 0; width: 22px; height: 16px; padding-top: 6px; border-radius: 11px; color: #fff; background: {{ $accent }}; font-size: 8px; font-weight: bold; line-height: 1; text-align: center; }
         .clause-content { margin-left: 31px; }
         .conditions { min-height: 95px; padding: 12px 14px; border: 1px solid #dfe3eb; background: #fbfcfe; white-space: pre-line; }
         .notice { margin-top: 16px; padding: 10px 12px; border: 1px solid #f0d99a; color: #6b5521; background: #fff9e9; font-size: 8px; }
+        .signatures { page-break-inside: avoid; }
         .signature-row { display: table; width: 100%; margin: 20px 0 0; table-layout: fixed; border-collapse: separate; border-spacing: 24px 0; }
         .signature-card { display: table-cell; width: 50%; margin: 0; padding: 0 8px 14px; vertical-align: top; text-align: center; }
         .signature-line { height: 28px; border-bottom: 1px solid #7f8797; }
@@ -63,29 +66,25 @@
                 <span class="hero-brand-mark">{{ mb_strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
             @endif
             <strong>{{ $organization->name }}</strong>
-            <small>{{ $organization->address ?: 'Dirección no configurada' }} · {{ $organization->phone ?: 'Teléfono no configurado' }}</small>
+            <small>{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</small>
         </div>
-        <div class="eyebrow">Contrato de arrendamiento</div>
+        <div class="eyebrow">{{ $title }}</div>
         <h1>{{ $lease->property->name }}</h1>
         <p class="muted">Acuerdo entre arrendador e inquilino para el uso de la propiedad descrita en este documento.</p>
-        <div class="hero-code">Referencia: <strong>{{ $lease->code }}</strong> · Jurisdicción configurada: {{ $countryName }}</div>
+        <div class="hero-code">Referencia: <strong>{{ $lease->code }}</strong> </div>
     </section>
 
     <section class="section">
         <div class="section-label">Partes del contrato</div>
         <div class="party-row">
+            @foreach (['Arrendador' => $landlord, 'Inquilino' => $customer] as $role => $party)
             <div class="party-card">
-                <div class="party-role">Arrendador</div>
-                <div class="party-name">{{ $owner?->name ?? $organization->name }}</div>
-                <div class="muted">{{ $owner?->email ?? 'Email no registrado' }}</div>
-                <div class="muted">{{ $owner?->phone ?? $organization->phone ?? 'Teléfono no registrado' }}</div>
+                <div class="party-role">{{ $role }}</div>
+                <div class="party-name">{{ $party['name'] }}</div>
+                @if ($party['tax_id'])<div class="muted">{{ $idLabel }}: {{ $party['tax_id'] }}</div>@endif
+                @foreach (array_filter([$party['address'], $party['email'], $party['phone']]) as $detail)<div class="muted">{{ $detail }}</div>@endforeach
             </div>
-            <div class="party-card">
-                <div class="party-role">Inquilino</div>
-                <div class="party-name">{{ $lease->tenant->name }}</div>
-                <div class="muted">{{ $lease->tenant->email }}</div>
-                <div class="muted">{{ $lease->tenant->phone ?: 'Teléfono no registrado' }}</div>
-            </div>
+            @endforeach
         </div>
     </section>
 
@@ -110,22 +109,11 @@
 
     </div>
     <div class="pdf-page page-break">
-    <div class="eyebrow">Condiciones generales</div>
-    <h2>Cláusulas del arrendamiento</h2>
+    <h2>Cláusulas</h2>
 
-    <div class="clause"><div class="clause-number">1</div><div class="clause-content"><h3>Objeto y destino</h3><p>El arrendador entrega al inquilino el uso de la propiedad identificada en este contrato. Su destino será residencial o el expresamente autorizado por escrito, quedando prohibida la cesión o el subarriendo sin consentimiento previo.</p></div></div>
-    <div class="clause"><div class="clause-number">2</div><div class="clause-content"><h3>Duración</h3><p>El contrato tendrá vigencia desde el {{ $startDate }} hasta el {{ $endDate }}. Cualquier prórroga, renovación o terminación anticipada deberá formalizarse conforme al plazo de aviso y la normativa aplicable.</p></div></div>
-    <div class="clause"><div class="clause-number">3</div><div class="clause-content"><h3>Renta y forma de pago</h3><p>La renta mensual es de {{ $monthlyRent }} y deberá abonarse antes o durante el día {{ $lease->billing_day }} de cada mes mediante uno de los métodos habilitados por la organización. El sistema emitirá el recibo correspondiente.</p></div></div>
-    <div class="clause"><div class="clause-number">4</div><div class="clause-content"><h3>Depósito y garantías</h3><p>El depósito registrado asciende a {{ $deposit }}. Su devolución se realizará al finalizar la relación contractual, una vez comprobado el estado de la propiedad y descontadas, cuando proceda, las obligaciones pendientes debidamente justificadas.</p></div></div>
-    <div class="clause"><div class="clause-number">5</div><div class="clause-content"><h3>Conservación y mantenimiento</h3><p>El inquilino se compromete a conservar la propiedad con diligencia y comunicar cualquier incidencia mediante los canales del sistema. El arrendador atenderá las reparaciones que legal o contractualmente le correspondan.</p></div></div>
-    <div class="clause"><div class="clause-number">6</div><div class="clause-content"><h3>Servicios, gastos e impuestos</h3><p>Los consumos individualizables y servicios contratados por el inquilino serán de su responsabilidad. La renta contempla una tasa de {{ number_format((float) $lease->tax_rate, 2, ',', '.') }}% bajo la denominación {{ $taxName }}, cuando resulte aplicable.</p></div></div>
-    </div>
-    <div class="pdf-page page-break">
-    <div class="eyebrow">Acuerdos particulares</div>
-    <h2>Condiciones adicionales y firmas</h2>
-
-    <div class="clause"><div class="clause-number">7</div><div class="clause-content"><h3>Incumplimiento y mora</h3><p>El impago o incumplimiento de obligaciones podrá dar lugar a las acciones previstas en este contrato y en la legislación aplicable. Penalización configurada: {{ $lateFeeLabel }}.</p></div></div>
-    <div class="clause"><div class="clause-number">8</div><div class="clause-content"><h3>Comunicaciones</h3><p>Las partes aceptan como válidas las comunicaciones enviadas a los datos registrados y el historial del portal, sin perjuicio de los requisitos formales exigidos por la normativa para determinadas notificaciones.</p></div></div>
+    @foreach ($clauses as $clause)
+    <div class="clause"><div class="clause-number">{{ $loop->iteration }}</div><div class="clause-content"><h3>{{ $clause['title'] }}</h3><p class="clause-body">{{ $clause['body'] }}</p></div></div>
+    @endforeach
 
     <section class="section">
         <div class="section-label">Condiciones registradas</div>
@@ -133,16 +121,16 @@
         <p class="small muted" style="margin-top: 7px;">Plazo de aviso registrado: {{ data_get($lease->terms, 'notice_days', 30) }} días.</p>
     </section>
 
-    <section class="section">
+    <section class="section signatures">
         <div class="section-label">Aceptación</div>
         <p>Las partes manifiestan haber leído y comprendido el contenido del contrato, aceptando sus condiciones. Se firma por duplicado o mediante el procedimiento electrónico habilitado, quedando cada parte en posesión de una copia.</p>
         <div class="signature-row">
-            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $owner?->name ?? $organization->name }}</div><div class="small muted">Arrendador</div></div>
-            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $lease->tenant->name }}</div><div class="small muted">Inquilino</div></div>
+            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $landlord['name'] }}</div><div class="small muted">Arrendador</div></div>
+            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $customer['name'] }}</div><div class="small muted">Inquilino</div></div>
         </div>
     </section>
 
-    <div class="notice"><strong>Nota de uso:</strong> esta plantilla refleja los datos registrados en Rentora. Antes de su firma definitiva debe revisarse su adecuación a la legislación y a las circunstancias particulares del país configurado.</div>
+    @if ($usesBuiltInText)<div class="notice"><strong>Nota de uso:</strong> esta plantilla refleja los datos registrados en Rentora. Antes de su firma definitiva debe revisarse su adecuación a la legislación y a las circunstancias particulares del país de la propiedad.</div>@endif
     </div>
 </main>
 </body>

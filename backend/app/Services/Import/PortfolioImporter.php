@@ -4,6 +4,7 @@ namespace App\Services\Import;
 
 use App\Models\Lease;
 use App\Models\Property;
+use App\Models\TaxProfile;
 use App\Models\User;
 use App\Services\DepositService;
 use App\Services\LeaseInvoiceGenerator;
@@ -221,6 +222,14 @@ class PortfolioImporter
         if (! empty($data['tenant_email']) && $problem = $this->tenantProblem($data['tenant_email'])) {
             $errors[] = $problem;
         }
+        if (! empty($data['tax_profile'])) {
+            $profile = TaxProfile::query()->where('organization_id', $this->user->organization_id)->where('is_active', true)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($data['tax_profile'])])->first();
+            $data['tax_profile_id'] = $profile?->id;
+            if (! $profile) {
+                $errors[] = "No existe el perfil de impuestos {$data['tax_profile']}. Créalo en Configuración, Fiscalidad.";
+            }
+        }
         if ($data['deposit_received'] && $data['deposit_minor'] < 1 && ! in_array('deposit_minor', $failed, true)) {
             $errors[] = 'Depósito cobrado: indica también el importe del depósito.';
         }
@@ -308,7 +317,7 @@ class PortfolioImporter
         $password = Hash::make(Str::random(64));
         foreach ($new['tenants'] as $data) {
             $tenant = User::create([
-                ...collect($data)->only(['name', 'email', 'phone', 'status'])->all(),
+                ...collect($data)->only(['name', 'email', 'phone', 'legal_name', 'billing_address', 'status'])->all(),
                 'organization_id' => $organizationId,
                 'role' => 'tenant',
                 'created_by' => $this->user->id,
@@ -327,7 +336,7 @@ class PortfolioImporter
             // Se vuelve a mirar con la propiedad bloqueada, por si alguien la alquiló entretanto.
             abort_if($active && $property->leases()->where('status', 'active')->exists(), 409, "La propiedad {$property->code} acaba de alquilarse. Revisa el archivo otra vez.");
             $lease = Lease::create([
-                ...collect($data)->except(['property_code', 'tenant_email', 'deposit_received'])->all(),
+                ...collect($data)->except(['property_code', 'tenant_email', 'deposit_received', 'tax_profile'])->all(),
                 'organization_id' => $organizationId,
                 'property_id' => $property->id,
                 'tenant_id' => $this->known['tenants'][$data['tenant_email']]['id'],

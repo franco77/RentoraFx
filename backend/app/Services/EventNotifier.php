@@ -6,6 +6,7 @@ use App\Models\Notification;
 use App\Models\Property;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -65,6 +66,6 @@ class EventNotifier
 
     public static function money(int $minor, string $currency): string
     {
-        return number_format($minor / 100, 2, ',', '.').' '.strtoupper($currency);
+        return Money::format($minor, $currency);
     }
 }

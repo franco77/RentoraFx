@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { FileSignature, LoaderCircle, Save, X } from "lucide-react";
 import { ApiError } from "./api";
 import type {
@@ -8,14 +8,20 @@ import type {
   ApiProperty,
   ApiTenant,
   ContractPayload,
+  ContractTemplate,
+  FiscalActions,
   Organization,
+  TaxProfile,
 } from "./api";
+import { describeTaxes } from "./billingLabels";
+import { amountStep } from "./regions";
 
 type ContractFormModalProps = {
   contract: ApiContract | null;
   properties: ApiProperty[];
   tenants: ApiTenant[];
   organization: Organization;
+  fiscal: FiscalActions;
   onClose: () => void;
   onSubmit: (payload: ContractPayload) => Promise<void>;
 };
@@ -29,11 +35,36 @@ export default function ContractFormModal({
   properties,
   tenants,
   organization,
+  fiscal,
   onClose,
   onSubmit,
 }: ContractFormModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [profiles, setProfiles] = useState<TaxProfile[] | null>(null);
+  const [templates, setTemplates] = useState<ContractTemplate[]>([]);
+  const [fiscalFailed, setFiscalFailed] = useState(false);
+  // null: sin elegir todavía, se propone el perfil predeterminado.
+  const [chosenProfile, setChosenProfile] = useState<string | null>(contract ? contract.tax_profile_id ?? "" : null);
+  const [templateId, setTemplateId] = useState(contract?.contract_template_id ?? "");
+  const profileId = chosenProfile ?? profiles?.find((profile) => profile.is_default)?.id ?? "";
+  const profile = profiles?.find((item) => item.id === profileId);
+  const fiscalLoading = profiles === null && !fiscalFailed;
+  const currency = contract?.currency ?? organization.currency;
+  const isDraft = !contract || contract.status === "draft";
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fiscal.taxProfiles(), fiscal.contractTemplates()])
+      .then(([loadedProfiles, loadedTemplates]) => {
+        if (!active) return;
+        setProfiles(loadedProfiles);
+        setTemplates(loadedTemplates.data);
+      })
+      .catch(() => active && setFiscalFailed(true));
+    return () => { active = false; };
+  }, [fiscal]);
+
   const eligibleProperties = properties.filter(
     (property) =>
       property.status === "available" || property.id === contract?.property.id,
@@ -68,8 +99,10 @@ export default function ContractFormModal({
       billing_day: number("billing_day", 1),
       late_fee_type: text("late_fee_type") as ContractPayload["late_fee_type"],
       late_fee_value: number("late_fee_value"),
-      tax_rate: number("tax_rate"),
-      currency: organization.currency,
+      tax_rate: profileId ? Number(contract?.tax_rate ?? 0) : number("tax_rate"),
+      tax_profile_id: profileId || null,
+      ...(isDraft ? { contract_template_id: templateId || null } : {}),
+      currency,
       terms:
         conditions || noticeDays
           ? { ...(noticeDays ? { notice_days: noticeDays } : {}), ...(conditions ? { conditions } : {}) }
@@ -205,17 +238,28 @@ export default function ContractFormModal({
             <input id="contract-billing-day" name="billing_day" type="number" min="1" max="31" defaultValue={contract?.billing_day ?? 1} required />
           </div>
           <div className="field-group">
-            <label htmlFor="contract-rent">Renta mensual ({organization.currency})</label>
-            <input id="contract-rent" name="monthly_rent" type="number" min="0.01" step="0.01" defaultValue={toMajor(contract?.monthly_rent_minor)} required />
+            <label htmlFor="contract-rent">Renta mensual ({currency}), sin impuestos</label>
+            <input id="contract-rent" name="monthly_rent" type="number" min={amountStep(currency)} step={amountStep(currency)} defaultValue={toMajor(contract?.monthly_rent_minor)} required />
           </div>
           <div className="field-group">
-            <label htmlFor="contract-deposit">Depósito ({organization.currency})</label>
-            <input id="contract-deposit" name="deposit" type="number" min="0" step="0.01" defaultValue={toMajor(contract?.deposit_minor)} />
+            <label htmlFor="contract-deposit">Depósito ({currency})</label>
+            <input id="contract-deposit" name="deposit" type="number" min="0" step={amountStep(currency)} defaultValue={toMajor(contract?.deposit_minor)} />
           </div>
           <div className="field-group">
-            <label htmlFor="contract-tax">Impuesto (%)</label>
-            <input id="contract-tax" name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={contract?.tax_rate ?? 0} />
+            <label htmlFor="contract-tax-profile">Impuestos</label>
+            <select id="contract-tax-profile" value={profileId} disabled={fiscalLoading} onChange={(event) => setChosenProfile(event.target.value)}>
+              <option value="">Un solo porcentaje</option>
+              {profileId && !profile && <option value={profileId}>Perfil actual</option>}
+              {(profiles ?? []).filter((item) => item.is_active || item.id === contract?.tax_profile_id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            {fiscalFailed ? <small>No se pudieron cargar los perfiles de impuestos.</small> : profile && <small>{describeTaxes(profile.components)}</small>}
           </div>
+          {!profileId && (
+            <div className="field-group">
+              <label htmlFor="contract-tax">Impuesto (%)</label>
+              <input id="contract-tax" name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue={contract?.tax_rate ?? 0} />
+            </div>
+          )}
           <div className="field-group">
             <label htmlFor="contract-late-type">Mora</label>
             <select id="contract-late-type" name="late_fee_type" defaultValue={contract?.late_fee_type ?? "none"}>
@@ -232,6 +276,14 @@ export default function ContractFormModal({
             <label htmlFor="contract-notice">Preaviso (días)</label>
             <input id="contract-notice" name="notice_days" type="number" min="0" max="365" defaultValue={contract?.terms?.notice_days ?? 30} />
           </div>
+          <div className="field-group">
+            <label htmlFor="contract-template">Texto del contrato</label>
+            <select id="contract-template" value={templateId} disabled={!isDraft || fiscalLoading} onChange={(event) => setTemplateId(event.target.value)}>
+              <option value="">{!isDraft ? "Texto del contrato activo" : templates.some((item) => item.is_default) ? "Plantilla predeterminada" : "Texto general"}</option>
+              {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            {!isDraft && <small>Quedó fijado al activar el contrato.</small>}
+          </div>
           <div className="field-group field-span-3">
             <label htmlFor="contract-conditions">Condiciones</label>
             <textarea id="contract-conditions" name="conditions" rows={3} defaultValue={contract?.terms?.conditions ?? ""} placeholder="Condiciones especiales, inventario, renovación o cláusulas acordadas." />
@@ -240,7 +292,7 @@ export default function ContractFormModal({
 
         <div className="property-modal-actions">
           <button type="button" className="btn-cancel" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn-save-property" disabled={submitting || (!contract && (!eligibleProperties.length || !eligibleTenants.length))}>
+          <button type="submit" className="btn-save-property" disabled={submitting || fiscalLoading || (!contract && (!eligibleProperties.length || !eligibleTenants.length))}>
             {submitting ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
             {submitting ? "Guardando…" : contract ? "Guardar cambios" : "Crear contrato"}
           </button>

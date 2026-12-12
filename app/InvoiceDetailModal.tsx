@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Ban, Check, Download, LoaderCircle, Plus, ReceiptText, Send, Trash2, Undo2, X } from "lucide-react";
-import type { ApiContract, ApiInvoice, InvoiceChargePayload, PaymentReportPayload } from "./api";
-import { formatDate, formatMoney, methodLabels, todayKey } from "./billingLabels";
+import type { ApiContract, ApiInvoice, FiscalActions, InvoiceChargePayload, PaymentReportPayload, TaxProfile } from "./api";
+import { amountStep } from "./regions";
+import { describeTaxes, formatDate, formatMoney, methodLabels, todayKey } from "./billingLabels";
 
 type InvoicePayment = NonNullable<ApiInvoice["payments"]>[number];
 
@@ -11,6 +12,7 @@ type InvoiceDetailModalProps = {
   invoice: ApiInvoice;
   contract: ApiContract;
   canManage: boolean;
+  fiscal: FiscalActions;
   onAddCharge: (invoiceId: string, payload: InvoiceChargePayload) => Promise<void>;
   onRemoveCharge: (invoiceId: string, lineId: string) => Promise<void>;
   onReversePayment: (paymentId: string, reason: string) => Promise<void>;
@@ -29,15 +31,27 @@ const paymentStatus: Record<InvoicePayment["status"], string> = {
   voided: "Anulado",
 };
 
-export default function InvoiceDetailModal({ invoice, contract, canManage, onAddCharge, onRemoveCharge, onReversePayment, onReportPayment, onConfirmPayment, onRejectPayment, onDownloadDocument, onClose }: InvoiceDetailModalProps) {
+export default function InvoiceDetailModal({ invoice, contract, canManage, fiscal, onAddCharge, onRemoveCharge, onReversePayment, onReportPayment, onConfirmPayment, onRejectPayment, onDownloadDocument, onClose }: InvoiceDetailModalProps) {
   const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reversing, setReversing] = useState<InvoicePayment | null>(null);
   const [rejecting, setRejecting] = useState<InvoicePayment | null>(null);
+  const [profiles, setProfiles] = useState<TaxProfile[]>([]);
+  const [chargeTax, setChargeTax] = useState("");
   const money = (minor: number) => formatMoney(minor, invoice.currency);
   const lines = invoice.lines ?? [];
   const payments = invoice.payments ?? [];
   const isOpen = invoice.status === "pending" || invoice.status === "overdue";
+  const canCharge = canManage && isOpen;
+
+  useEffect(() => {
+    if (!canCharge) return;
+    let active = true;
+    // Si falla, el cargo se puede añadir igualmente con un porcentaje.
+    fiscal.taxProfiles().then((loaded) => active && setProfiles(loaded.filter((profile) => profile.is_active))).catch(() => undefined);
+    return () => { active = false; };
+  }, [canCharge, fiscal]);
+
   const isOnline = (payment: InvoicePayment) => payment.provider === "stripe" || payment.provider === "mercado_pago";
 
   const run = async (key: string, action: () => Promise<void>) => {
@@ -62,9 +76,9 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
       type: String(form.get("type")) as InvoiceChargePayload["type"],
       description: String(form.get("description")).trim(),
       amount_minor: Math.round(Number(form.get("amount")) * 100),
-      tax_rate: Number(form.get("tax_rate") || 0),
+      ...(chargeTax ? { tax_profile_id: chargeTax } : { tax_rate: Number(form.get("tax_rate") || 0) }),
     }));
-    if (saved) target.reset();
+    if (saved) { target.reset(); setChargeTax(""); }
   };
 
   const report = async (event: FormEvent<HTMLFormElement>) => {
@@ -114,7 +128,7 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
           <ul className="billing-list">
             {lines.map((line) => (
               <li key={line.id}>
-                <span>{line.description}{Number(line.tax_rate) > 0 && <small>Incluye {Number(line.tax_rate)} % de impuesto</small>}</span>
+                <span>{line.description}{line.taxes?.length ? <small>{money(line.unit_amount_minor)}{line.taxes.map((tax) => `, ${tax.kind === "withheld" ? "menos" : "más"} ${money(tax.amount_minor)} de ${describeTaxes([{ ...tax, kind: "added" }])}`)}</small> : Number(line.tax_rate) > 0 && <small>Incluye {Number(line.tax_rate)} % de impuesto</small>}</span>
                 <strong>{money(line.total_minor)}</strong>
                 {canManage && isOpen && line.type !== "rent" ? (
                   <button className="icon-action danger" disabled={working !== null} title={line.type === "late_fee" ? "Condonar el recargo" : "Quitar el cargo"} aria-label={`${line.type === "late_fee" ? "Condonar" : "Quitar"} ${line.description}`} onClick={() => void run(line.id, () => onRemoveCharge(invoice.id, line.id))}>
@@ -125,7 +139,8 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
             ))}
           </ul>
           <dl className="billing-totals">
-            <div><dt>Total</dt><dd>{money(invoice.total_minor)}</dd></div>
+            {(invoice.withheld_minor ?? 0) > 0 && <div><dt>Retenciones aplicadas</dt><dd>{money(-(invoice.withheld_minor ?? 0))}</dd></div>}
+            <div><dt>{(invoice.withheld_minor ?? 0) > 0 ? "Total a pagar" : "Total"}</dt><dd>{money(invoice.total_minor)}</dd></div>
             <div><dt>Saldo pendiente</dt><dd className={invoice.balance_minor > 0 ? "text-danger" : ""}>{money(invoice.balance_minor)}</dd></div>
           </dl>
         </div>
@@ -148,12 +163,23 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
             </div>
             <div className="field-group">
               <label htmlFor="charge-amount">Importe ({invoice.currency})</label>
-              <input id="charge-amount" name="amount" type="number" min="0.01" step="0.01" required />
+              <input id="charge-amount" name="amount" type="number" min={amountStep(invoice.currency)} step={amountStep(invoice.currency)} required />
             </div>
-            <div className="field-group">
-              <label htmlFor="charge-tax">Impuesto (%)</label>
-              <input id="charge-tax" name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue="0" />
-            </div>
+            {profiles.length > 0 && (
+              <div className="field-group">
+                <label htmlFor="charge-tax-profile">Impuestos</label>
+                <select id="charge-tax-profile" value={chargeTax} onChange={(event) => setChargeTax(event.target.value)}>
+                  <option value="">Un solo porcentaje</option>
+                  {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                </select>
+              </div>
+            )}
+            {!chargeTax && (
+              <div className="field-group">
+                <label htmlFor="charge-tax">Impuesto (%)</label>
+                <input id="charge-tax" name="tax_rate" type="number" min="0" max="100" step="0.01" defaultValue="0" />
+              </div>
+            )}
             <button className="btn-save-property" disabled={working !== null}>{working === "charge" ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />} Añadir cargo</button>
           </form>
         )}

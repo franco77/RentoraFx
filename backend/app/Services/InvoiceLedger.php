@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
+use App\Support\Taxes;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -16,17 +17,15 @@ class InvoiceLedger
 {
     public const CHARGE_TYPES = ['utilities', 'community', 'repair', 'other'];
 
-    public function addLine(Invoice $invoice, string $type, string $description, int $amountMinor, float $taxRate = 0): InvoiceLine
+    /** @param list<array{name: string, rate: float, kind: string}> $taxes */
+    public function addLine(Invoice $invoice, string $type, string $description, int $amountMinor, array $taxes = []): InvoiceLine
     {
-        $tax = (int) round($amountMinor * $taxRate / 100);
         $line = InvoiceLine::create([
             'invoice_id' => $invoice->id,
             'type' => $type,
             'description' => $description,
             'quantity' => 1,
-            'unit_amount_minor' => $amountMinor,
-            'tax_rate' => $taxRate,
-            'total_minor' => $amountMinor + $tax,
+            ...Taxes::line($amountMinor, $taxes, $invoice->currency),
         ]);
         $this->applyLine($invoice, $line, 1);
 
@@ -39,15 +38,12 @@ class InvoiceLedger
         $line->delete();
     }
 
-    /** Cambia el importe de la renta conservando su impuesto y el resto de cargos. */
+    /** Cambia el importe de la renta con los impuestos que tenía al emitirse. */
     public function replaceRent(Invoice $invoice, InvoiceLine $rent, int $amountMinor, string $description): void
     {
         $this->applyLine($invoice, $rent, -1);
-        $rent->update([
-            'description' => $description,
-            'unit_amount_minor' => $amountMinor,
-            'total_minor' => $amountMinor + (int) round($amountMinor * (float) $rent->tax_rate / 100),
-        ]);
+        $taxes = $rent->taxes ?? Taxes::fromRate((float) $rent->tax_rate, Taxes::defaultName($invoice->organization_id));
+        $rent->update(['description' => $description, ...Taxes::line($amountMinor, $taxes, $invoice->currency)]);
         $this->applyLine($invoice, $rent, 1);
     }
 
@@ -69,10 +65,12 @@ class InvoiceLedger
     {
         $isLateFee = $line->type === 'late_fee';
         $base = (int) $line->unit_amount_minor;
-        $tax = (int) $line->total_minor - $base;
+        $withheld = Taxes::sum($line->taxes ?? [], 'withheld');
+        $tax = (int) $line->total_minor - $base + $withheld;
         $invoice->fill([
             'subtotal_minor' => $invoice->subtotal_minor + ($isLateFee ? 0 : $sign * $base),
             'tax_minor' => $invoice->tax_minor + ($isLateFee ? 0 : $sign * $tax),
+            'withheld_minor' => $invoice->withheld_minor + $sign * $withheld,
             'late_fee_minor' => $invoice->late_fee_minor + ($isLateFee ? $sign * $base : 0),
             'total_minor' => $invoice->total_minor + $sign * (int) $line->total_minor,
         ]);

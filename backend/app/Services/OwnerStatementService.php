@@ -6,6 +6,7 @@ use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\Property;
 use App\Models\User;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -42,7 +43,7 @@ class OwnerStatementService
 
         $day = fn ($moment) => $moment->copy()->setTimezone($organization->timezone)->toDateString();
         $properties = $owned
-            ->map(function (Property $property) use ($payments, $expenses, $inRange, $day) {
+            ->map(function (Property $property) use ($organization, $payments, $expenses, $inRange, $day) {
                 $movements = collect();
                 foreach ($payments->filter(fn (Payment $payment) => $payment->invoice->lease->property_id === $property->id) as $payment) {
                     $detail = "{$payment->invoice->code}, {$payment->invoice->lease->tenant->name}";
@@ -59,7 +60,7 @@ class OwnerStatementService
                 }
                 $income = (int) $movements->where('type', 'income')->sum('amount_minor');
                 $expenseTotal = -(int) $movements->where('type', 'expense')->sum('amount_minor');
-                $fee = (int) round($income * (float) $property->management_fee_percent / 100);
+                $fee = Money::round($income * (float) $property->management_fee_percent / 100, $organization->currency);
 
                 return [
                     'id' => $property->id, 'code' => $property->code, 'name' => $property->name,

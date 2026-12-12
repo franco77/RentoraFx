@@ -2,14 +2,21 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\Lease;
+use App\Support\Money;
+use App\Support\Taxes;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class LeaseInvoiceGenerator
 {
+    public function __construct(
+        private readonly InvoiceNumbering $numbering,
+        private readonly FiscalIdentity $identity,
+    ) {}
+
     /**
      * Creates one rent invoice per lease month up to the requested date.
      * Existing periods are preserved, so the operation is safe to repeat.
@@ -44,42 +51,7 @@ class LeaseInvoiceGenerator
                     $dueAt = $issuedAt->copy();
                 }
 
-                $billing = $this->rentForPeriod($lease, $period);
-                $subtotal = $billing['amount'];
-                $tax = (int) round($subtotal * ((float) $lease->tax_rate / 100));
-                $total = $subtotal + $tax;
-                $status = $dueAt->lt(today()) ? 'overdue' : 'pending';
-                $invoiceId = (string) Str::uuid();
-
-                DB::table('invoices')->insert([
-                    'id' => $invoiceId,
-                    'organization_id' => $lease->organization_id,
-                    'lease_id' => $lease->id,
-                    'code' => sprintf('REC-%s-%s', $period->format('Ym'), Str::upper(Str::random(7))),
-                    'period' => $period->toDateString(),
-                    'issued_at' => $issuedAt->toDateString(),
-                    'due_at' => $dueAt->toDateString(),
-                    'subtotal_minor' => $subtotal,
-                    'tax_minor' => $tax,
-                    'late_fee_minor' => 0,
-                    'total_minor' => $total,
-                    'balance_minor' => $total,
-                    'currency' => $lease->currency,
-                    'status' => $status,
-                    'fiscal_snapshot' => json_encode(['tax_rate' => $lease->tax_rate, 'billed_days' => $billing['days'], 'days_in_month' => $period->daysInMonth]),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-                DB::table('invoice_lines')->insert([
-                    'id' => (string) Str::uuid(),
-                    'invoice_id' => $invoiceId,
-                    'type' => 'rent',
-                    'description' => $billing['description'],
-                    'quantity' => 1,
-                    'unit_amount_minor' => $subtotal,
-                    'tax_rate' => $lease->tax_rate,
-                    'total_minor' => $total,
-                ]);
+                DB::transaction(fn () => $this->createInvoice($lease, $period, $issuedAt, $dueAt));
                 $created++;
             }
 
@@ -87,6 +59,37 @@ class LeaseInvoiceGenerator
         }
 
         return $created;
+    }
+
+    private function createInvoice(Lease $lease, Carbon $period, Carbon $issuedAt, Carbon $dueAt): void
+    {
+        $billing = $this->rentForPeriod($lease, $period);
+        $line = Taxes::line($billing['amount'], Taxes::forLease($lease), $lease->currency);
+        $invoice = Invoice::create([
+            'organization_id' => $lease->organization_id,
+            'lease_id' => $lease->id,
+            'code' => $this->numbering->next($lease, $issuedAt),
+            'period' => $period->toDateString(),
+            'issued_at' => $issuedAt->toDateString(),
+            'due_at' => $dueAt->toDateString(),
+            'subtotal_minor' => $billing['amount'],
+            'tax_minor' => Taxes::sum($line['taxes'], 'added'),
+            'withheld_minor' => Taxes::sum($line['taxes'], 'withheld'),
+            'late_fee_minor' => 0,
+            'total_minor' => $line['total_minor'],
+            'balance_minor' => $line['total_minor'],
+            'currency' => $lease->currency,
+            'status' => $dueAt->lt(today()) ? 'overdue' : 'pending',
+            'parties' => $this->identity->parties($lease),
+            'fiscal_snapshot' => [
+                'tax_rate' => $line['tax_rate'],
+                'legal_note' => $lease->taxProfile?->legal_note,
+                'document' => $this->identity->documentTexts($lease->organization_id),
+                'billed_days' => $billing['days'],
+                'days_in_month' => $period->daysInMonth,
+            ],
+        ]);
+        $invoice->lines()->create(['type' => 'rent', 'description' => $billing['description'], 'quantity' => 1, ...$line]);
     }
 
     /**
@@ -103,7 +106,7 @@ class LeaseInvoiceGenerator
         $prorated = $days < $first->daysInMonth;
 
         return [
-            'amount' => (int) round($lease->rentFor($first) * $days / $first->daysInMonth),
+            'amount' => Money::round($lease->rentFor($first) * $days / $first->daysInMonth, $lease->currency),
             'days' => $days,
             'description' => "Renta mensual · {$first->translatedFormat('F Y')}".($prorated ? " ({$days} de {$first->daysInMonth} días)" : ''),
         ];

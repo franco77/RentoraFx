@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\PaymentCheckoutSession;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PaymentGatewayService
 {
+    // No coincide con las monedas sin decimales: Stripe trata ISK y UGX en centésimas.
+    private const STRIPE_WITHOUT_DECIMALS = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+
     public function __construct(private readonly InvoiceLedger $ledger, private readonly EventNotifier $notifier) {}
 
     public function createCheckout(Invoice $invoice, User $user, string $gateway): PaymentCheckoutSession
@@ -97,6 +101,7 @@ class PaymentGatewayService
                 if ($session->status !== 'completed') {
                     $session->update(['status' => 'completed', 'completed_at' => now()]);
                 }
+
                 return $existing;
             }
             // El dinero ya está cobrado: se registra siempre, aunque el saldo haya cambiado.
@@ -113,7 +118,7 @@ class PaymentGatewayService
                 'provider_reference' => $providerReference,
                 'status' => 'succeeded',
                 'notes' => "Pago en línea confirmado por {$session->gateway}."
-                    .($excess > 0 ? ' Supera el saldo pendiente en '.number_format($excess / 100, 2, ',', '.')." {$session->currency}: revisa si corresponde un reembolso." : ''),
+                    .($excess > 0 ? ' Supera el saldo pendiente en '.Money::format($excess, $session->currency).': revisa si corresponde un reembolso.' : ''),
             ]);
             $this->ledger->refreshBalance($invoice);
             $session->update(['status' => 'completed', 'completed_at' => now()]);
@@ -166,6 +171,17 @@ class PaymentGatewayService
         return (string) $response->json('id');
     }
 
+    /** Stripe espera pesos chilenos o yenes sin decimales y el resto de monedas en centésimas. */
+    public static function stripeAmount(PaymentCheckoutSession $checkout): int
+    {
+        if (! in_array(strtoupper($checkout->currency), self::STRIPE_WITHOUT_DECIMALS, true)) {
+            return $checkout->amount_minor;
+        }
+        abort_if($checkout->amount_minor % 100 !== 0, 422, 'El saldo tiene decimales que esta moneda no admite en Stripe.');
+
+        return intdiv($checkout->amount_minor, 100);
+    }
+
     private function createStripeCheckout(PaymentCheckoutSession $checkout, Invoice $invoice, User $user, array $config): array
     {
         if (blank($config['secret_key'] ?? null)) {
@@ -180,7 +196,7 @@ class PaymentGatewayService
                 'customer_email' => $user->email,
                 'line_items[0][price_data][currency]' => strtolower($invoice->currency),
                 'line_items[0][price_data][product_data][name]' => "Renta {$invoice->code}",
-                'line_items[0][price_data][unit_amount]' => $checkout->amount_minor,
+                'line_items[0][price_data][unit_amount]' => self::stripeAmount($checkout),
                 'line_items[0][quantity]' => 1,
                 'metadata[checkout_session_id]' => $checkout->id,
                 'metadata[invoice_id]' => $invoice->id,
@@ -228,6 +244,7 @@ class PaymentGatewayService
     private function returnUrl(string $state, string $checkoutId, ?string $providerSession = null): string
     {
         $base = rtrim((string) env('FRONTEND_URL', config('app.url')), '/');
+
         return "{$base}/?checkout={$state}&payment_session_id={$checkoutId}".($providerSession ? "&session_id={$providerSession}" : '');
     }
 

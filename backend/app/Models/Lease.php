@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ContractTemplateResolver;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,16 @@ class Lease extends BaseModel
 {
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'end_date' => 'date', 'billing_starts_on' => 'date', 'original_end_date' => 'date', 'terminated_on' => 'date', 'signed_at' => 'datetime', 'terms' => 'array'];
+        return ['start_date' => 'date', 'end_date' => 'date', 'billing_starts_on' => 'date', 'original_end_date' => 'date', 'terminated_on' => 'date', 'signed_at' => 'datetime', 'terms' => 'array', 'contract_snapshot' => 'array'];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Lease $lease) {
+            if ($lease->status === 'active' && $lease->isDirty('status')) {
+                $lease->contract_snapshot = ContractTemplateResolver::current($lease);
+            }
+        });
     }
 
     public function organization(): BelongsTo
@@ -26,6 +36,11 @@ class Lease extends BaseModel
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(User::class, 'tenant_id');
+    }
+
+    public function taxProfile(): BelongsTo
+    {
+        return $this->belongsTo(TaxProfile::class);
     }
 
     public function depositMovements(): HasMany

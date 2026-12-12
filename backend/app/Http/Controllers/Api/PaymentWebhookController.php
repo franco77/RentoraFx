@@ -8,6 +8,7 @@ use App\Services\PaymentGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -53,12 +54,12 @@ class PaymentWebhookController extends Controller
         }
 
         if ($gateway === 'stripe' && in_array(data_get($payload, 'type'), ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true) && data_get($payload, 'data.object.payment_status') === 'paid') {
-            abort_unless((int) data_get($payload, 'data.object.amount_total') === $checkout->amount_minor, 422, 'El importe del webhook no coincide con el recibo.');
+            abort_unless((int) data_get($payload, 'data.object.amount_total') === PaymentGatewayService::stripeAmount($checkout), 422, 'El importe del webhook no coincide con el recibo.');
             $gateways->complete($checkout, (string) (data_get($payload, 'data.object.payment_intent') ?: data_get($payload, 'data.object.id')));
         }
         if ($gateway === 'mercado_pago') {
             $paymentId = (string) data_get($payload, 'data.id');
-            $response = \Illuminate\Support\Facades\Http::acceptJson()->withToken($config['access_token'])->get("https://api.mercadopago.com/v1/payments/{$paymentId}");
+            $response = Http::acceptJson()->withToken($config['access_token'])->get("https://api.mercadopago.com/v1/payments/{$paymentId}");
             abort_unless($response->successful(), 502, 'No se pudo consultar el pago en Mercado Pago.');
             if ($response->json('status') !== 'approved') {
                 return response()->json(['received' => true, 'status' => 'waiting_approval']);
@@ -88,6 +89,7 @@ class PaymentWebhookController extends Controller
                 return true;
             }
         }
+
         return false;
     }
 
@@ -98,6 +100,7 @@ class PaymentWebhookController extends Controller
         }
         $parts = collect(explode(',', $header))->mapWithKeys(function (string $part) {
             [$key, $value] = array_pad(explode('=', trim($part), 2), 2, null);
+
             return [$key => $value];
         });
         $timestamp = $parts->get('ts');
@@ -106,6 +109,7 @@ class PaymentWebhookController extends Controller
             return false;
         }
         $manifest = "id:{$paymentId};request-id:".$request->header('x-request-id').";ts:{$timestamp};";
+
         return hash_equals(hash_hmac('sha256', $manifest, $secret), $signature);
     }
 }

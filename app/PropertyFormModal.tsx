@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { Building2, LoaderCircle, Save, X } from "lucide-react";
 import type { ApiProperty, Organization, PropertyPayload } from "./api";
 import { ApiError } from "./api";
+import { countryOptions } from "./regions";
 
 type PropertyFormModalProps = {
   property: ApiProperty | null;
@@ -205,13 +206,14 @@ export default function PropertyFormModal({
           </div>
           <div className="field-group">
             <label htmlFor="property-country">País</label>
-            <input
+            <select
               id="property-country"
               name="country"
               defaultValue={property?.country ?? organization.country}
-              maxLength={2}
               required
-            />
+            >
+              {countryOptions(property?.country ?? organization.country).map((country) => <option key={country.value} value={country.value}>{country.label}</option>)}
+            </select>
           </div>
           <div className="field-group">
             <label htmlFor="property-bedrooms">Habitaciones</label>

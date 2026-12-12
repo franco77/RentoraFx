@@ -10,7 +10,7 @@ class InvoiceLine extends BaseModel
 
     protected function casts(): array
     {
-        return ['unit_amount_minor' => 'integer', 'total_minor' => 'integer', 'metadata' => 'array'];
+        return ['unit_amount_minor' => 'integer', 'total_minor' => 'integer', 'metadata' => 'array', 'taxes' => 'array'];
     }
 
     public function invoice(): BelongsTo

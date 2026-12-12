@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SystemSetting;
 use App\Models\User;
-use App\Services\CommunicationChannelSettings;
 use App\Services\AutomationRunMonitor;
+use App\Services\CommunicationChannelSettings;
+use App\Services\InvoiceNumbering;
 use App\Services\NotificationChannelStatus;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -22,9 +25,8 @@ class SettingsController extends Controller
         private readonly NotificationChannelStatus $notificationChannelStatus,
         private readonly CommunicationChannelSettings $communicationChannelSettings,
         private readonly AutomationRunMonitor $automationRunMonitor,
-    )
-    {
-    }
+        private readonly InvoiceNumbering $numbering,
+    ) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -39,6 +41,11 @@ class SettingsController extends Controller
         $notifications['channel_status'] = $this->notificationChannelStatus->all($user->organization_id);
         $settings['notifications'] = $notifications;
         $settings['communication'] = $this->communicationChannelSettings->public($user->organization_id);
+        $settings['invoicing'] = [
+            ...(is_array($settings['invoicing'] ?? null) ? $settings['invoicing'] : []),
+            ...$this->numbering->settings($user->organization_id),
+            'next_number' => $this->numbering->nextNumber($user->organization_id, $user->organization->localToday()),
+        ];
         $settings['automation'] = $this->automationRunMonitor->latest();
 
         return response()->json(['data' => [
@@ -53,15 +60,26 @@ class SettingsController extends Controller
         $this->ensureAdmin($user);
         $data = $request->validate([
             'organization.name' => ['required', 'string', 'max:160'],
-            'organization.country' => ['required', 'string', 'size:2'],
-            'organization.currency' => ['required', 'string', 'size:3'],
-            'organization.timezone' => ['required', 'string', 'max:80'],
+            'organization.legal_name' => ['nullable', 'string', 'max:160'],
+            'organization.tax_id' => ['nullable', 'string', 'max:80'],
+            'organization.country' => ['required', 'regex:/^[A-Z]{2}$/'],
+            'organization.currency' => ['required', 'regex:/^[A-Z]{3}$/', Rule::notIn(Money::UNSUPPORTED)],
+            'organization.timezone' => ['required', 'timezone:all_with_bc'],
             'organization.phone' => ['nullable', 'string', 'max:40'],
             'organization.address' => ['nullable', 'string', 'max:2000'],
             'settings' => ['nullable', 'array'],
             'settings.tax' => ['nullable', 'array'],
             'settings.tax.name' => ['nullable', 'string', 'max:40'],
             'settings.tax.rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'settings.tax.id_label' => ['nullable', 'string', 'max:40'],
+            'settings.invoicing' => ['nullable', 'array'],
+            'settings.invoicing.series' => ['nullable', 'string', 'max:12', 'regex:/^[A-Z0-9]+$/'],
+            'settings.invoicing.digits' => ['nullable', 'integer', 'between:1,10'],
+            'settings.invoicing.yearly' => ['nullable', 'boolean'],
+            'settings.invoicing.issuer' => ['nullable', Rule::in(['organization', 'owner'])],
+            'settings.invoicing.title' => ['nullable', 'string', 'max:80'],
+            'settings.invoicing.legal_text' => ['nullable', 'string', 'max:1000'],
+            'settings.invoicing.next_number' => ['nullable', 'integer', 'between:1,999999999'],
             'settings.tax.receipt_format' => ['nullable', 'string', 'max:80'],
             'settings.appearance' => ['nullable', 'array'],
             'settings.appearance.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
@@ -139,6 +157,8 @@ class SettingsController extends Controller
                 $setting->value = match ($key) {
                     'payments' => $this->normalizePaymentSettings($value, $setting->value ?? []),
                     'communication' => $this->normalizeCommunicationSettings($value, $setting->value ?? []),
+                    // El próximo número es un contador, no un ajuste.
+                    'invoicing' => Arr::except($value ?? [], 'next_number'),
                     default => $value,
                 };
                 if ($setting->exists) {
@@ -146,6 +166,7 @@ class SettingsController extends Controller
                 }
                 $setting->save();
             }
+            $this->continueNumbering($user, $data['settings']['invoicing']['next_number'] ?? null);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'organization_id' => $user->organization_id,
                 'actor_id' => $user->id, 'action' => 'settings.updated', 'entity_type' => 'organization',
@@ -157,6 +178,15 @@ class SettingsController extends Controller
         $user->organization->refresh();
 
         return $this->show($request);
+    }
+
+    private function continueNumbering(User $user, ?int $next): void
+    {
+        $today = $user->organization->localToday();
+        $current = $this->numbering->nextNumber($user->organization_id, $today);
+        if ($next !== null && $next !== $current && ! $this->numbering->continueFrom($user->organization_id, $today, $next)) {
+            throw ValidationException::withMessages(['settings.invoicing.next_number' => "El próximo número no puede ser menor que {$current}: los anteriores ya se han usado."]);
+        }
     }
 
     /** Incluye las claves de cobro: quien las cambia decide a qué cuenta llega el dinero. */

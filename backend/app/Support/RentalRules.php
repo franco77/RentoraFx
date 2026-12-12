@@ -36,6 +36,8 @@ class RentalRules
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
+            'legal_name' => ['nullable', 'string', 'max:160'],
+            'billing_address' => ['nullable', 'string', 'max:500'],
             'document_type' => ['nullable', 'string', 'max:30'],
             'document_number' => ['nullable', 'string', 'max:120'],
             'preferred_channel' => ['required', Rule::in(['email', 'whatsapp', 'phone'])],

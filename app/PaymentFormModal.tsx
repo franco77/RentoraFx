@@ -4,7 +4,7 @@ import { FormEvent, useMemo, useState } from "react";
 import { CircleDollarSign, LoaderCircle, Save, X } from "lucide-react";
 import { ApiError } from "./api";
 import type { ApiContract, PaymentPayload } from "./api";
-import { methodLabels } from "./billingLabels";
+import { formatMoney as money, methodLabels } from "./billingLabels";
 
 type OpenInvoice = {
   id: string;
@@ -22,13 +22,6 @@ type PaymentFormModalProps = {
   onClose: () => void;
   onSubmit: (payload: PaymentPayload) => Promise<void>;
 };
-
-const money = (minor: number, currency: string) =>
-  new Intl.NumberFormat("es-ES", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(minor / 100);
 
 export default function PaymentFormModal({
   contracts,

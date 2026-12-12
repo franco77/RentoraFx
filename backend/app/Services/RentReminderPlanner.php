@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\Notification;
 use App\Models\Organization;
 use App\Models\SystemSetting;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -158,7 +159,7 @@ class RentReminderPlanner
         $templates = $settings['templates'] ?? [];
         $variables = [
             '{{inquilino}}' => $tenant->name,
-            '{{importe}}' => number_format($invoice->balance_minor / 100, 2, ',', '.').' '.$invoice->currency,
+            '{{importe}}' => Money::format((int) $invoice->balance_minor, $invoice->currency),
             '{{propiedad}}' => $property->name,
             '{{fecha_vencimiento}}' => $invoice->due_at->locale('es')->translatedFormat('d \d\e F \d\e Y'),
             '{{dias_atraso}}' => (string) $days,

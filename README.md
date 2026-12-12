@@ -53,6 +53,12 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Deuda por antigüedad e inquilino.
 - Gastos por propiedad y proveedor, flujo de caja, rentabilidad y exportación a CSV.
 
+**Fiscalidad y textos legales para cualquier país**
+- Perfiles de impuestos definidos por cada organización: varios impuestos que se suman y retenciones que se descuentan.
+- Emisor, identificación fiscal, título, textos legales y numeración correlativa de los recibos configurables; lo emitido no cambia al modificar la configuración.
+- Plantillas de contrato con cláusulas propias y datos que se rellenan solos. El texto queda fijado al activar el contrato.
+- Resumen de impuestos y retenciones por periodo y propietario, y libro de recibos emitidos en CSV.
+
 **Operación diaria**
 - Incidencias con prioridad, proveedor, presupuesto, coste final, conversación, notas internas y fotos del inquilino.
 - Calendario con rentas, vencimientos de contrato, visitas e inspecciones.
@@ -61,7 +67,7 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 
 **Administración**
 - Tres roles: administrador, propietario e inquilino, cada uno con su propia vista.
-- Moneda, país, impuestos, logotipo, color corporativo y tema claro u oscuro.
+- País, moneda y zona horaria de cualquier parte del mundo, logotipo, color corporativo y tema claro u oscuro.
 - Verificación en dos pasos opcional con aplicación de autenticación y códigos de recuperación.
 - Claves API con permisos de lectura o escritura, y auditoría de acciones.
 
@@ -266,6 +272,10 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 - Un contrato que llega a su vencimiento deja de generar recibos, y el inmueble sigue como alquilado hasta que se finaliza o se renueva.
 - La liquidación al propietario se calcula al consultarla. Registrar o confirmar después un pago con fecha de un mes anterior cambia la liquidación de ese mes.
 - La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos, con el porcentaje vigente al consultar.
+- Rentora aplica los impuestos y textos que se configuran, pero no trae las normas de ningún país ni las comprueba. Conviene revisarlos con un asesor local.
+- No envía facturas electrónicas a ninguna administración tributaria ni emite facturas rectificativas.
+- Cada organización trabaja con una moneda. Para países con monedas distintas, crea una organización por país.
+- No admite monedas de tres decimales, como el dinar kuwaití. El panel y los documentos están en español.
 
 ## Licencia
 

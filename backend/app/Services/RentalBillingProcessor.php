@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Organization;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -155,8 +156,8 @@ class RentalBillingProcessor
             $lease = $invoice->lease;
             $value = (float) $lease->late_fee_value;
             $fee = match ($lease->late_fee_type) {
-                'fixed' => (int) round($value * 100),
-                'percentage' => (int) round($invoice->balance_minor * $value / 100),
+                'fixed' => Money::round($value * 100, $invoice->currency),
+                'percentage' => Money::round($invoice->balance_minor * $value / 100, $invoice->currency),
                 default => 0,
             };
             if ($fee < 1 || $invoice->created_at->toDateString() > $invoice->due_at->toDateString()) {

@@ -76,7 +76,7 @@ export default function ProtectedAccounts({ currentUserId, onLoad, onReset, noti
             <div className="property-modal-actions"><button type="button" className="btn-cancel" onClick={() => setSelected(null)}>Cancelar</button><button className="btn-save-property billing-danger" disabled={working}>{working ? <LoaderCircle className="spin" size={17} /> : <ShieldOff size={17} />}Quitar verificación</button></div>
           </form>
         </div>,
-        document.body,
+        document.querySelector(".rental-app") ?? document.body,
       )}
     </>
   );
