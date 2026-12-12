@@ -64,7 +64,11 @@ class ContractPdfService
         $pdf->render();
         $domPdf = $pdf->getDomPDF();
         $font = $domPdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
-        $domPdf->getCanvas()->page_text(490, 806, 'Página {PAGE_NUM} de {PAGE_COUNT}', $font, 8, [0.42, 0.45, 0.52]);
+        $canvas = $domPdf->getCanvas();
+        $pages = $canvas->get_page_count();
+        $width = $domPdf->getFontMetrics()->getTextWidth("Página {$pages} de {$pages}", $font, 6.5);
+        // En la línea del pie, alineado con el margen derecho de la plantilla (46 pt).
+        $canvas->page_text($canvas->get_width() - 46 - $width, $canvas->get_height() - 41, 'Página {PAGE_NUM} de {PAGE_COUNT}', $font, 6.5, [0.36, 0.4, 0.48]);
 
         return $pdf;
     }

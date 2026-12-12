@@ -2,136 +2,123 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Contrato {{ $lease->code }}</title>
+    <title>{{ $title }} {{ $lease->code }}</title>
     <style>
-        @page { margin: 32px 48px 62px; }
-        body { margin: 0; color: #202637; font-family: "DejaVu Sans", sans-serif; font-size: 10px; line-height: 1.48; }
-        footer { position: fixed; right: 0; bottom: -43px; left: 0; padding-top: 8px; border-top: 1px solid #e3e6ed; color: #6e7891; font-size: 7.5px; }
-        .footer-left { position: absolute; left: 0; max-width: 72%; }.footer-code { position: absolute; right: 0; font-weight: bold; }
-        .eyebrow { color: {{ $accent }}; font-size: 8px; font-weight: bold; letter-spacing: 1.3px; text-transform: uppercase; }
-        h1 { margin: 7px 0 4px; color: #141824; font-size: 25px; line-height: 1.15; }
-        h2 { margin: 0 0 9px; color: #141824; font-size: 14px; }
-        h3 { margin: 0 0 4px; color: #141824; font-size: 10px; }
-        p { margin: 0 0 8px; }
-        .muted { color: #6e7891; }.small { font-size: 8px; }.right { text-align: right; }
-        .hero { padding: 20px 22px; border-left: 4px solid {{ $accent }}; background: #f5f7fb; }
-        .hero-brand { margin-bottom: 17px; padding-bottom: 12px; border-bottom: 1px solid #dfe3eb; }
-        .hero-brand img { max-width: 92px; max-height: 38px; margin-bottom: 6px; }
-        .hero-brand-mark { display: inline-block; margin-right: 8px; padding: 5px 8px; border-radius: 4px; color: #fff; background: {{ $accent }}; font-size: 12px; font-weight: bold; }
-        .hero-brand strong { color: #141824; font-size: 12px; }.hero-brand small { display: block; margin-top: 4px; color: #6e7891; font-size: 7.5px; }
-        .hero-code { margin-top: 9px; color: #6e7891; font-size: 9px; }
-        .section { margin-top: 19px; }
-        .section-label { margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid #dfe3eb; color: {{ $accent }}; font-size: 8px; font-weight: bold; letter-spacing: .8px; text-transform: uppercase; }
-        .party-row { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5px 0; margin: 0 -5px; }
-        .party-card { display: table-cell; width: 50%; min-height: 72px; padding: 9px 12px; border: 1px solid #dfe3eb; background: #fbfcfe; }
-        .party-card + .party-card { border-top: 1px solid #dfe3eb; }
-        .party-role { color: #6e7891; font-size: 7.5px; font-weight: bold; letter-spacing: .7px; text-transform: uppercase; }
-        .party-name { margin: 5px 0 4px; color: #141824; font-size: 12px; font-weight: bold; }
-        .summary-row { margin-top: 8px; }
-        .summary-card { padding: 6px 10px; border: 1px solid #dfe3eb; }
-        .summary-card + .summary-card { border-top: 0; }
-        .summary-label { display: inline-block; width: 36%; color: #6e7891; font-size: 7px; text-transform: uppercase; }
-        .summary-value { color: #141824; font-size: 10px; font-weight: bold; }
-        .property-box { padding: 12px 14px; border: 1px solid #dfe3eb; background: #fbfcfe; }
-        .clause { position: relative; margin-bottom: 12px; }
-        .clause h3 { page-break-after: avoid; }
-        .clause-body { white-space: pre-line; }
-        .clause-number { position: absolute; top: 0; left: 0; width: 22px; height: 16px; padding-top: 6px; border-radius: 11px; color: #fff; background: {{ $accent }}; font-size: 8px; font-weight: bold; line-height: 1; text-align: center; }
-        .clause-content { margin-left: 31px; }
-        .conditions { min-height: 95px; padding: 12px 14px; border: 1px solid #dfe3eb; background: #fbfcfe; white-space: pre-line; }
-        .notice { margin-top: 16px; padding: 10px 12px; border: 1px solid #f0d99a; color: #6b5521; background: #fff9e9; font-size: 8px; }
-        .signatures { page-break-inside: avoid; }
-        .signature-row { display: table; width: 100%; margin: 20px 0 0; table-layout: fixed; border-collapse: separate; border-spacing: 24px 0; }
-        .signature-card { display: table-cell; width: 50%; margin: 0; padding: 0 8px 14px; vertical-align: top; text-align: center; }
-        .signature-line { height: 28px; border-bottom: 1px solid #7f8797; }
-        .signature-name { margin-top: 6px; font-weight: bold; }
-        .pdf-page.page-break { page-break-before: always; }
-        main > .pdf-page.page-break + .pdf-page.page-break { page-break-before: auto; }
-        body.compact { font-size: 9px; line-height: 1.38; }.compact .section { margin-top: 14px; }.compact .clause { margin-bottom: 9px; }
+        /* Un solo flujo: el documento ocupa las páginas que pide su texto, sin saltos forzados. */
+        @page { margin: 36pt 46pt 52pt; }
+        body { margin: 0; color: #1f2533; font-family: "DejaVu Sans", sans-serif; font-size: 8pt; line-height: 1.4; }
+        p, h1, h2, h3 { margin: 0; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        td { padding: 0; vertical-align: top; }
+        footer { position: fixed; right: 0; bottom: -30pt; left: 0; height: 20pt; padding-top: 5pt; border-top: .5pt solid #cfd4de; color: #5d667a; font-size: 6.5pt; line-height: 1.3; }
+        footer div { width: 82%; }
+        .muted { color: #5d667a; }
+        .letterhead { padding-bottom: 7pt; border-bottom: 1.5pt solid {{ $accent }}; }
+        .letterhead td { vertical-align: bottom; }
+        .letterhead .reference { width: 34%; text-align: right; }
+        .letterhead img { max-width: 110pt; max-height: 30pt; margin-bottom: 3pt; }
+        .letterhead strong { color: #141824; font-size: 9pt; }
+        .letterhead .muted { font-size: 7pt; }
+        h1 { margin: 13pt 0 10pt; color: #141824; font-size: 15pt; line-height: 1.2; }
+        .facts td { padding: 5pt 8pt 6pt; border: .5pt solid #cfd4de; }
+        .facts .label { color: #5d667a; font-size: 7pt; }
+        .facts strong { color: #141824; font-size: 8.5pt; }
+        h2 { margin: 14pt 0 6pt; color: #141824; font-size: 10pt; line-height: 1.2; page-break-after: avoid; }
+        .clause { margin-bottom: 6pt; }
+        .clause.whole { page-break-inside: avoid; }
+        .clause h3 { color: #141824; font-size: 8pt; page-break-after: avoid; }
+        .text { white-space: pre-line; }
+        .signatures { margin-top: 14pt; page-break-inside: avoid; }
+        .signatures h2 { margin-top: 0; }
+        .signatures table { margin-top: 10pt; }
+        .signatures .gap { width: 8%; }
+        .signatures .space { height: 46pt; border-bottom: .75pt solid #5d667a; }
+        .signatures .signer { padding-top: 4pt; }
+        .signatures .date { padding-top: 9pt; }
+        .notice { margin-top: 12pt; color: #5d667a; font-size: 6.5pt; page-break-inside: avoid; }
+        .compact { font-size: 7.5pt; line-height: 1.32; }
+        .compact h1 { margin: 9pt 0 7pt; font-size: 13pt; }
+        .compact h2 { margin: 10pt 0 4pt; font-size: 9pt; }
+        .compact .signatures h2 { margin-top: 0; }
+        .compact .facts td { padding: 3pt 7pt 4pt; }
+        .compact .facts strong { font-size: 8pt; }
+        .compact .clause { margin-bottom: 4pt; }
+        /* En compacto el título va en la misma línea que el texto, y así el contrato básico cabe en una hoja. */
+        .compact .clause h3, .compact .clause .text { display: inline; font-size: 7.5pt; }
+        .compact .signatures { margin-top: 9pt; }
+        .compact .signatures .space { height: 38pt; }
     </style>
 </head>
 <body class="{{ $contractFormat === 'compact' ? 'compact' : 'professional' }}">
-<footer>
-    <span class="footer-left">{{ $footerText }} · Generado el {{ $generatedAt }}</span>
-    <span class="footer-code">{{ $lease->code }}</span>
-</footer>
+<footer><div>{{ $lease->code }} · {{ $footerText }} · Generado el {{ $generatedAt }}</div></footer>
 
 <main>
-    <div class="pdf-page">
-    <section class="hero">
-        <div class="hero-brand">
-            @if ($logoDataUrl)
-                <img src="{{ $logoDataUrl }}" alt="Logo"><br>
-            @else
-                <span class="hero-brand-mark">{{ mb_strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
-            @endif
+    <div class="letterhead"><table><tr>
+        <td>
+            @if ($logoDataUrl)<img src="{{ $logoDataUrl }}" alt="Logo"><br>@endif
             <strong>{{ $organization->name }}</strong>
-            <small>{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</small>
-        </div>
-        <div class="eyebrow">{{ $title }}</div>
-        <h1>{{ $lease->property->name }}</h1>
-        <p class="muted">Acuerdo entre arrendador e inquilino para el uso de la propiedad descrita en este documento.</p>
-        <div class="hero-code">Referencia: <strong>{{ $lease->code }}</strong> </div>
-    </section>
+            <div class="muted">{{ collect([$organization->address, $organization->phone])->filter()->join(' · ') }}</div>
+        </td>
+        <td class="reference"><strong>{{ $lease->code }}</strong><div class="muted">Estado: {{ $statusLabel }}</div></td>
+    </tr></table></div>
 
-    <section class="section">
-        <div class="section-label">Partes del contrato</div>
-        <div class="party-row">
+    <h1>{{ $title }}</h1>
+
+    <table class="facts">
+        <tr>
             @foreach (['Arrendador' => $landlord, 'Inquilino' => $customer] as $role => $party)
-            <div class="party-card">
-                <div class="party-role">{{ $role }}</div>
-                <div class="party-name">{{ $party['name'] }}</div>
-                @if ($party['tax_id'])<div class="muted">{{ $idLabel }}: {{ $party['tax_id'] }}</div>@endif
-                @foreach (array_filter([$party['address'], $party['email'], $party['phone']]) as $detail)<div class="muted">{{ $detail }}</div>@endforeach
-            </div>
+            <td colspan="3">
+                <div class="label">{{ $role }}</div>
+                <strong>{{ $party['name'] }}</strong>
+                @if ($party['tax_id'])<div>{{ $idLabel }}: {{ $party['tax_id'] }}</div>@endif
+                @if ($party['address'])<div>{{ $party['address'] }}</div>@endif
+                @if ($party['email'] || $party['phone'])<div>{{ collect([$party['email'], $party['phone']])->filter()->join(' · ') }}</div>@endif
+            </td>
             @endforeach
-        </div>
-    </section>
+        </tr>
+        <tr>
+            <td colspan="6">
+                <div class="label">Propiedad arrendada</div>
+                <strong>{{ $lease->property->name }}</strong> ({{ $lease->property->code }})
+                <div>{{ collect([$lease->property->address_line, trim($lease->property->postal_code.' '.$lease->property->city), $lease->property->region === $lease->property->city ? null : $lease->property->region, $countryName])->filter()->join(', ') }}</div>
+            </td>
+        </tr>
+        @foreach ([
+            ['Renta mensual' => $monthlyRent, 'Depósito' => $deposit, 'Día de cobro' => $lease->billing_day.' de cada mes'],
+            ['Inicio' => $startDate, 'Finalización' => $endDate, 'Plazo de aviso' => data_get($lease->terms, 'notice_days', 30).' días'],
+        ] as $row)
+        <tr>
+            @foreach ($row as $label => $fact)
+            <td colspan="2"><div class="label">{{ $label }}</div><strong>{{ $fact }}</strong></td>
+            @endforeach
+        </tr>
+        @endforeach
+    </table>
 
-    <section class="section">
-        <div class="section-label">Propiedad arrendada</div>
-        <div class="property-box">
-            <h3>{{ $lease->property->name }} · {{ $lease->property->code }}</h3>
-            <p class="muted">{{ $lease->property->address_line }}, {{ $lease->property->postal_code }} {{ $lease->property->city }}{{ $lease->property->region ? ', '.$lease->property->region : '' }} · {{ $countryName }}</p>
-        </div>
-    </section>
-
-    <section class="section">
-        <div class="section-label">Resumen económico y vigencia</div>
-        <div class="summary-row">
-            <div class="summary-card"><span class="summary-label">Renta mensual</span><span class="summary-value">{{ $monthlyRent }}</span></div>
-            <div class="summary-card"><span class="summary-label">Depósito</span><span class="summary-value">{{ $deposit }}</span></div>
-            <div class="summary-card"><span class="summary-label">Inicio</span><span class="summary-value">{{ $startDate }}</span></div>
-            <div class="summary-card"><span class="summary-label">Finalización</span><span class="summary-value">{{ $endDate }}</span></div>
-        </div>
-        <p class="small muted" style="margin-top: 8px;">Día de cobro: {{ $lease->billing_day }} de cada mes · Moneda: {{ strtoupper($lease->currency) }} · Estado al generar: {{ $statusLabel }}</p>
-    </section>
-
-    </div>
-    <div class="pdf-page page-break">
     <h2>Cláusulas</h2>
-
     @foreach ($clauses as $clause)
-    <div class="clause"><div class="clause-number">{{ $loop->iteration }}</div><div class="clause-content"><h3>{{ $clause['title'] }}</h3><p class="clause-body">{{ $clause['body'] }}</p></div></div>
+    {{-- Una cláusula corta no se parte entre páginas; una larga sí, para no dejar media hoja en blanco. --}}
+    <div class="clause {{ mb_strlen($clause['body']) < 900 ? 'whole' : '' }}"><h3>{{ $loop->iteration }}. {{ $clause['title'] }}{{ $contractFormat === 'compact' ? '. ' : '' }}</h3><div class="text">{{ $clause['body'] }}</div></div>
     @endforeach
 
-    <section class="section">
-        <div class="section-label">Condiciones registradas</div>
-        <div class="conditions">{{ data_get($lease->terms, 'conditions') ?: 'No se han registrado condiciones particulares adicionales.' }}</div>
-        <p class="small muted" style="margin-top: 7px;">Plazo de aviso registrado: {{ data_get($lease->terms, 'notice_days', 30) }} días.</p>
+    <h2>Condiciones particulares</h2>
+    <div class="text">{{ data_get($lease->terms, 'conditions') ?: 'No se han registrado condiciones particulares adicionales.' }}</div>
+
+    <section class="signatures">
+        <h2>Aceptación y firma</h2>
+        <p class="text">Las partes manifiestan haber leído y comprendido el contenido del contrato, aceptando sus condiciones. Se firma por duplicado o mediante el procedimiento electrónico habilitado, quedando cada parte en posesión de una copia.</p>
+        <table>
+            <tr><td class="space"></td><td class="gap"></td><td class="space"></td></tr>
+            <tr>
+                @foreach (['Arrendador' => $landlord, 'Inquilino' => $customer] as $role => $party)
+                @if (! $loop->first)<td class="gap"></td>@endif
+                <td class="signer"><strong>{{ $party['name'] }}</strong><div class="muted">{{ $role }}</div><div class="date">Lugar y fecha:</div></td>
+                @endforeach
+            </tr>
+        </table>
     </section>
 
-    <section class="section signatures">
-        <div class="section-label">Aceptación</div>
-        <p>Las partes manifiestan haber leído y comprendido el contenido del contrato, aceptando sus condiciones. Se firma por duplicado o mediante el procedimiento electrónico habilitado, quedando cada parte en posesión de una copia.</p>
-        <div class="signature-row">
-            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $landlord['name'] }}</div><div class="small muted">Arrendador</div></div>
-            <div class="signature-card"><div class="signature-line"></div><div class="signature-name">{{ $customer['name'] }}</div><div class="small muted">Inquilino</div></div>
-        </div>
-    </section>
-
-    @if ($usesBuiltInText)<div class="notice"><strong>Nota de uso:</strong> esta plantilla refleja los datos registrados en Rentora. Antes de su firma definitiva debe revisarse su adecuación a la legislación y a las circunstancias particulares del país de la propiedad.</div>@endif
-    </div>
+    @if ($usesBuiltInText)<p class="notice">Nota de uso: esta plantilla refleja los datos registrados en Rentora. Antes de su firma definitiva debe revisarse su adecuación a la legislación y a las circunstancias particulares del país de la propiedad.</p>@endif
 </main>
 </body>
 </html>

@@ -6,6 +6,7 @@ use App\Models\Lease;
 use App\Models\Organization;
 use App\Models\Property;
 use App\Models\User;
+use App\Services\ContractPdfService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -39,6 +40,17 @@ class ContractPdfApiTest extends TestCase
         $this->withToken($this->token($organization, $otherTenant))
             ->getJson("/api/v1/contracts/{$lease->id}/pdf")
             ->assertNotFound();
+    }
+
+    public function test_basic_contract_stays_compact(): void
+    {
+        [$organization, , $lease] = $this->setupLease();
+
+        foreach (['compact' => 1, 'professional' => 2] as $format => $pages) {
+            $pdf = app(ContractPdfService::class)->render($lease, $organization, ['documents' => ['contract_format' => $format]]);
+
+            $this->assertSame($pages, $pdf->getDomPDF()->getCanvas()->get_page_count(), $format);
+        }
     }
 
     private function setupLease(): array
