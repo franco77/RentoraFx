@@ -28,7 +28,8 @@ class RentReminderPlanner
             }
 
             $notificationSettings = $settings['notifications'] ?? [];
-            $days = max(0, (int) ($notificationSettings['overdue_notice_days'] ?? 3));
+            $dueReminderDays = max(0, (int) ($notificationSettings['overdue_notice_days'] ?? 3));
+            $overdueNoticeDays = max(1, (int) ($notificationSettings['rent_overdue_reminder_days'] ?? 3));
             $monthlyLimit = max(0, (int) ($notificationSettings['monthly_limit'] ?? 500));
             $channels = $this->channels($notificationSettings);
             if ($channels === [] || $monthlyLimit === 0) {
@@ -48,13 +49,13 @@ class RentReminderPlanner
                 ->where('organization_id', $organizationId)
                 ->where('status', 'pending')
                 ->where('balance_minor', '>', 0)
-                ->whereDate('due_at', $runDate->copy()->addDays($days))
+                ->whereDate('due_at', $runDate->copy()->addDays($dueReminderDays))
                 ->get();
 
             $organizationQueued = 0;
             foreach ($invoices as $invoice) {
                 foreach ($channels as $channel) {
-                    if ($remaining === 0 || ($channel === 'whatsapp' && blank($invoice->lease->tenant->phone))) {
+                    if ($remaining === 0 || ($channel === 'email' && blank($invoice->lease->tenant->email)) || ($channel === 'whatsapp' && blank($invoice->lease->tenant->phone))) {
                         continue;
                     }
 
@@ -66,6 +67,40 @@ class RentReminderPlanner
                         'channel' => $channel,
                         'template_id' => null,
                         'payload' => json_encode($this->payload($invoice, $channel, $settings)),
+                        'status' => 'queued',
+                        'scheduled_at' => $runDate,
+                        'deduplication_key' => $key,
+                        'created_at' => now(),
+                    ]);
+                    if ($inserted) {
+                        $queued++;
+                        $organizationQueued++;
+                        $remaining--;
+                    }
+                }
+            }
+
+            $overdueInvoices = Invoice::query()
+                ->with(['lease.tenant:id,name,email,phone', 'lease.property:id,name,code'])
+                ->where('organization_id', $organizationId)
+                ->where('status', 'overdue')
+                ->where('balance_minor', '>', 0)
+                ->whereDate('due_at', $runDate->copy()->subDays($overdueNoticeDays))
+                ->get();
+            foreach ($overdueInvoices as $invoice) {
+                foreach ($channels as $channel) {
+                    if ($remaining === 0 || ($channel === 'email' && blank($invoice->lease->tenant->email)) || ($channel === 'whatsapp' && blank($invoice->lease->tenant->phone))) {
+                        continue;
+                    }
+
+                    $key = "rent-overdue:{$invoice->id}:{$invoice->due_at->toDateString()}:{$overdueNoticeDays}";
+                    $inserted = DB::table('notifications')->insertOrIgnore([
+                        'id' => (string) Str::uuid(),
+                        'organization_id' => $organizationId,
+                        'user_id' => $invoice->lease->tenant_id,
+                        'channel' => $channel,
+                        'template_id' => null,
+                        'payload' => json_encode($this->payload($invoice, $channel, $settings, 'overdue', $overdueNoticeDays)),
                         'status' => 'queued',
                         'scheduled_at' => $runDate,
                         'deduplication_key' => $key,
@@ -116,7 +151,7 @@ class RentReminderPlanner
         ]));
     }
 
-    private function payload(Invoice $invoice, string $channel, array $settings): array
+    private function payload(Invoice $invoice, string $channel, array $settings, string $stage = 'due', int $days = 0): array
     {
         $tenant = $invoice->lease->tenant;
         $property = $invoice->lease->property;
@@ -126,21 +161,34 @@ class RentReminderPlanner
             '{{importe}}' => number_format($invoice->balance_minor / 100, 2, ',', '.').' '.$invoice->currency,
             '{{propiedad}}' => $property->name,
             '{{fecha_vencimiento}}' => $invoice->due_at->locale('es')->translatedFormat('d \d\e F \d\e Y'),
+            '{{dias_atraso}}' => (string) $days,
         ];
-        $body = $channel === 'whatsapp'
-            ? ($templates['rent_reminder_whatsapp'] ?? 'Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}.')
-            : ($templates['rent_reminder_email'] ?? 'Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}.');
+        $isOverdue = $stage === 'overdue';
+        $body = $isOverdue
+            ? ($channel === 'whatsapp'
+                ? ($templates['rent_overdue_whatsapp'] ?? 'Hola {{inquilino}}, tienes una renta pendiente de {{importe}} desde el {{fecha_vencimiento}}.')
+                : ($templates['rent_overdue_email'] ?? 'Hola {{inquilino}}, tu renta de {{importe}} permanece pendiente desde el {{fecha_vencimiento}}.'))
+            : ($channel === 'whatsapp'
+                ? ($templates['rent_reminder_whatsapp'] ?? 'Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}.')
+                : ($templates['rent_reminder_email'] ?? 'Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}.'));
 
         return [
-            'event' => 'rent_due_reminder',
+            'event' => $isOverdue ? 'rent_overdue_reminder' : 'rent_due_reminder',
+            'reminder_stage' => $stage,
             'invoice_id' => $invoice->id,
             'lease_id' => $invoice->lease_id,
             'property_code' => $property->code,
-            'subject' => strtr($templates['rent_reminder_subject'] ?? 'Recordatorio de renta', $variables),
+            'tenant_name' => $tenant->name,
+            'property_name' => $property->name,
+            'amount_label' => $variables['{{importe}}'],
+            'due_date_label' => $variables['{{fecha_vencimiento}}'],
+            'days_overdue' => $days,
+            'subject' => strtr($isOverdue ? ($templates['rent_overdue_subject'] ?? 'Renta pendiente de pago') : ($templates['rent_reminder_subject'] ?? 'Recordatorio de renta'), $variables),
             'body' => strtr($body, $variables),
             'due_at' => $invoice->due_at->toDateString(),
             'amount_minor' => $invoice->balance_minor,
             'currency' => $invoice->currency,
+            'days_offset' => $days,
         ];
     }
 }

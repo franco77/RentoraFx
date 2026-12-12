@@ -32,7 +32,7 @@ class DashboardApiTest extends TestCase
             'organization_id' => $organization->id, 'lease_id' => $lease->id, 'code' => 'FAC-DASH-001', 'period' => now()->startOfMonth()->toDateString(), 'issued_at' => now()->subDays(10)->toDateString(),
             'due_at' => now()->subDays(3)->toDateString(), 'subtotal_minor' => 125000, 'tax_minor' => 0, 'late_fee_minor' => 0, 'total_minor' => 125000, 'balance_minor' => 125000, 'currency' => 'EUR', 'status' => 'overdue',
         ]);
-        Payment::create(['organization_id' => $organization->id, 'invoice_id' => $invoice->id, 'amount_minor' => 80000, 'currency' => 'EUR', 'paid_at' => now()->subDays(2), 'method' => 'bank_transfer', 'status' => 'confirmed']);
+        Payment::create(['organization_id' => $organization->id, 'invoice_id' => $invoice->id, 'amount_minor' => 80000, 'currency' => 'EUR', 'paid_at' => now()->subDays(2), 'method' => 'bank_transfer', 'status' => 'succeeded']);
         Expense::create(['organization_id' => $organization->id, 'property_id' => $property->id, 'category' => 'maintenance', 'description' => 'Reparación real', 'amount_minor' => 25000, 'tax_minor' => 0, 'currency' => 'EUR', 'incurred_at' => now()->subDay()->toDateString()]);
         Ticket::create(['organization_id' => $organization->id, 'property_id' => $property->id, 'tenant_id' => $tenant->id, 'code' => 'TCK-DASH-001', 'type' => 'maintenance', 'subject' => 'Fuga de agua', 'description' => 'Revisión urgente', 'priority' => 'high', 'status' => 'open']);
 

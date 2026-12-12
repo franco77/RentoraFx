@@ -22,8 +22,9 @@
         .hero-code { margin-top: 9px; color: #6e7891; font-size: 9px; }
         .section { margin-top: 19px; }
         .section-label { margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid #dfe3eb; color: {{ $accent }}; font-size: 8px; font-weight: bold; letter-spacing: .8px; text-transform: uppercase; }
-        .party-card { padding: 9px 12px; border: 1px solid #dfe3eb; }
-        .party-card + .party-card { border-top: 0; }
+        .party-row { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 5px 0; margin: 0 -5px; }
+        .party-card { display: table-cell; width: 50%; min-height: 72px; padding: 9px 12px; border: 1px solid #dfe3eb; background: #fbfcfe; }
+        .party-card + .party-card { border-top: 1px solid #dfe3eb; }
         .party-role { color: #6e7891; font-size: 7.5px; font-weight: bold; letter-spacing: .7px; text-transform: uppercase; }
         .party-name { margin: 5px 0 4px; color: #141824; font-size: 12px; font-weight: bold; }
         .summary-row { margin-top: 8px; }
@@ -37,11 +38,12 @@
         .clause-content { margin-left: 31px; }
         .conditions { min-height: 95px; padding: 12px 14px; border: 1px solid #dfe3eb; background: #fbfcfe; white-space: pre-line; }
         .notice { margin-top: 16px; padding: 10px 12px; border: 1px solid #f0d99a; color: #6b5521; background: #fff9e9; font-size: 8px; }
-        .signature-row { margin-top: 20px; }
-        .signature-card { margin: 0 50px 14px; padding: 0 16px; text-align: center; }
+        .signature-row { display: table; width: 100%; margin: 20px 0 0; table-layout: fixed; border-collapse: separate; border-spacing: 24px 0; }
+        .signature-card { display: table-cell; width: 50%; margin: 0; padding: 0 8px 14px; vertical-align: top; text-align: center; }
         .signature-line { height: 28px; border-bottom: 1px solid #7f8797; }
         .signature-name { margin-top: 6px; font-weight: bold; }
         .pdf-page.page-break { page-break-before: always; }
+        main > .pdf-page.page-break + .pdf-page.page-break { page-break-before: auto; }
         body.compact { font-size: 9px; line-height: 1.38; }.compact .section { margin-top: 14px; }.compact .clause { margin-bottom: 9px; }
     </style>
 </head>

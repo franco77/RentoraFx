@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "bootstrap/dist/css/bootstrap.min.css";
+import "@fontsource-variable/hanken-grotesk";
 import "./globals.css";
+import "./dashboard.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rentora.site"),

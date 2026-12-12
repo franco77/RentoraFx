@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialReportController;
 use App\Http\Controllers\Api\InvitationController;
+use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\LeaseController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentController;
@@ -50,6 +51,8 @@ Route::prefix('v1')->group(function () {
         Route::delete('api-keys/{apiKey}', [ApiKeyController::class, 'destroy']);
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/mark-all-read', [NotificationController::class, 'markAllRead']);
+        Route::post('notifications/test', [NotificationController::class, 'sendTest']);
+        Route::post('notifications/{notification}/retry', [NotificationController::class, 'retry']);
         Route::patch('notifications/{notification}/read', [NotificationController::class, 'markRead']);
         Route::get('reports/financial.csv', [FinancialReportController::class, 'download']);
         Route::apiResource('properties', PropertyController::class);
@@ -66,6 +69,7 @@ Route::prefix('v1')->group(function () {
         Route::get('payments', [PaymentController::class, 'index']);
         Route::post('payments', [PaymentController::class, 'store']);
         Route::post('payments/checkout', [PaymentCheckoutController::class, 'store']);
+        Route::get('invoices/{invoice}/receipt.pdf', [InvoiceController::class, 'downloadReceipt']);
         Route::apiResource('expenses', ExpenseController::class)->except(['show']);
         Route::apiResource('suppliers', SupplierController::class);
         Route::get('tickets', [TicketController::class, 'index']);

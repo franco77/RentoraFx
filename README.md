@@ -1,424 +1,253 @@
 # Rentora
 
-Plataforma integral para la administracion de propiedades en alquiler. Centraliza propiedades, inquilinos, contratos, cobros, gastos, mantenimiento, comunicacion y reportes financieros en una experiencia SaaS moderna.
+**Plataforma web para administrar propiedades en alquiler: contratos, cobros, gastos, mantenimiento e inquilinos en un solo lugar.**
 
-Rentora esta compuesta por un panel web React y una API REST en Laravel. La separacion permite usar el mismo backend desde el panel administrativo, el portal del inquilino y una futura aplicacion movil.
+![Laravel 12](https://img.shields.io/badge/Laravel-12-FF2D20?logo=laravel&logoColor=white)
+![PHP 8.2+](https://img.shields.io/badge/PHP-8.2+-777BB4?logo=php&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL 14+](https://img.shields.io/badge/PostgreSQL-14+-4169E1?logo=postgresql&logoColor=white)
 
-## Indice
+Rentora responde cada día a las preguntas de quien administra alquileres: qué rentas se han cobrado, quién debe, qué contrato vence y qué avería está sin resolver. Está formada por un panel web en React y una API REST en Laravel que también puede dar servicio a una aplicación móvil u otras integraciones.
 
-- [Caracteristicas](#caracteristicas)
-- [Arquitectura](#arquitectura)
-- [Requisitos](#requisitos)
-- [Inicio rapido en local](#inicio-rapido-en-local)
-- [Configuracion](#configuracion)
-- [API REST](#api-rest)
-- [Despliegue en Hostinger VPS](#despliegue-en-hostinger-vps)
-- [Seguridad y operacion](#seguridad-y-operacion)
-- [Estado y siguientes pasos](#estado-y-siguientes-pasos)
+![Panel de Rentora con la renta del mes, los avisos y el flujo de caja](docs/screenshots/panel.png)
 
-## Caracteristicas
+<sub>Todas las capturas usan datos ficticios.</sub>
 
-### Operacion inmobiliaria
+## Contenido
 
-- Registro y administracion de casas, apartamentos y locales.
-- Estados de ocupacion: disponible, alquilada y en mantenimiento.
-- Ficha de propiedad con caracteristicas, documentos, historial y seguimiento de alquileres.
-- Perfiles de inquilinos con informacion de contacto, contratos y pagos relacionados.
-- Contratos con fechas, renta mensual, deposito, condiciones, renovacion y descarga en PDF.
-- Generacion de rentas mensuales, facturas pendientes y control de atrasos.
-- Registro de pagos manuales, recibos descargables y estados pendiente, pagado y atrasado.
-- Registro de gastos y flujo de caja por propiedad y consolidado.
-- Directorio de proveedores con contacto, especialidad, datos fiscales, estado y enlace opcional a cada gasto.
-- Tickets de mantenimiento, quejas y sugerencias con prioridad, responsables, mensajes, presupuesto, evidencia y costo final.
-- Calendario mensual por rol con rentas y vencimientos de contrato automáticos, además de visitas, inspecciones, mantenimientos y recordatorios manuales.
-- Gestion de documentos asociados a contratos, propiedades e inquilinos.
+- [Funcionalidades](#funcionalidades)
+- [Capturas](#capturas)
+- [Tecnología](#tecnología)
+- [Instalación local](#instalación-local)
+- [Datos de demostración](#datos-de-demostración)
+- [Configuración](#configuración)
+- [API](#api)
+- [Pruebas](#pruebas)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Despliegue](#despliegue)
+- [Limitaciones conocidas](#limitaciones-conocidas)
+- [Licencia](#licencia)
 
-### Paneles y experiencia de usuario
+## Funcionalidades
 
-- Dashboard del propietario con KPIs, flujo de caja real de los últimos seis meses, resultado neto, alertas priorizadas y actividad reciente.
-- Portal del inquilino para consultar contrato, documentos, pagos y tickets.
-- Panel responsivo inspirado en patrones visuales SaaS, construido con Bootstrap 5, Chart.js y componentes reutilizables.
-- Tema claro, oscuro o del sistema; color corporativo y logo configurables.
-- Formularios modales, tablas, filtros, estados visuales, notificaciones y exportacion CSV de reportes.
+**Cartera y contratos**
+- Casas, apartamentos y locales con su estado de ocupación, características y valor.
+- Contratos con renta, depósito, impuestos y recargo por mora; renovación en borrador y descarga en PDF.
+- Documentos privados vinculados a contratos, propiedades, inquilinos e incidencias.
 
-### Administracion, seguridad y comunicacion
+**Cobros y gastos**
+- Generación automática de los recibos mensuales y detección de atrasos.
+- Pagos totales o parciales, recibos en PDF y pago en línea con Stripe o Mercado Pago.
+- Gastos por propiedad y proveedor, flujo de caja, rentabilidad y exportación a CSV.
 
-- Roles de administrador, propietario e inquilino con permisos aplicados en la API.
-- Autenticacion JWT, renovacion de token, perfil personal y cambio de contrasena.
-- Recuperacion de contrasena mediante enlace temporal por correo.
-- Invitaciones de usuarios por enlace y envio automatico de email cuando SMTP esta configurado.
-- Auditoria de acciones, centro de notificaciones y recordatorios programados.
-- Configuracion global de organizacion: moneda, pais, zona horaria, impuestos, metodos de pago, documentos, apariencia y plantillas de email/WhatsApp.
+**Operación diaria**
+- Incidencias con prioridad, proveedor, presupuesto, coste final, conversación y notas internas.
+- Calendario con rentas, vencimientos de contrato, visitas e inspecciones.
+- Recordatorios por correo y WhatsApp Cloud API con plantillas editables.
 
-## Arquitectura
+**Administración**
+- Tres roles: administrador, propietario e inquilino, cada uno con su propia vista.
+- Moneda, país, impuestos, logotipo, color corporativo y tema claro u oscuro.
+- Claves API con permisos de lectura o escritura, y auditoría de acciones.
 
-```text
-Navegador / futura app movil
-            |
-            v
-Frontend React + Vinext + Bootstrap 5 + Chart.js
-            |  JWT / REST
-            v
-Laravel 12 API (/api/v1)
-            |
-    +-------+-------------------+
-    |                           |
-    v                           v
-PostgreSQL                 Redis (cache/colas opcional)
-    |
-    +--> contratos, facturas, pagos, gastos, tickets, auditoria
+## Capturas
 
-Servicios externos: SMTP, pasarela de pago, WhatsApp (configurables)
+| Cobros y pagos | Calendario |
+| --- | --- |
+| ![Lista de recibos con su estado](docs/screenshots/cobros.png) | ![Calendario mensual con rentas y visitas](docs/screenshots/calendario.png) |
+| **Mantenimiento** | **Tema oscuro** |
+| ![Tablero de incidencias por estado](docs/screenshots/mantenimiento.png) | ![Panel en tema oscuro](docs/screenshots/panel-oscuro.png) |
+
+<details>
+<summary>Vista en móvil</summary>
+
+<img src="docs/screenshots/movil.png" alt="Panel de Rentora en un teléfono" width="300">
+
+</details>
+
+## Tecnología
+
+| Capa | Herramientas |
+| --- | --- |
+| Panel web | React 19, TypeScript, Vinext (Vite), Bootstrap 5, Chart.js |
+| API | Laravel 12, JWT, DomPDF |
+| Base de datos | PostgreSQL 14 o superior |
+| Integraciones | SMTP, WhatsApp Cloud API, Stripe, Mercado Pago |
+
+```mermaid
+flowchart LR
+    Web["Panel web (React)"] -->|REST + JWT| API["API Laravel /api/v1"]
+    Ext["App móvil o integraciones"] -->|JWT o clave API| API
+    API --> DB[(PostgreSQL)]
+    API --> Files["Archivos privados"]
+    Cron["Programador de Laravel"] --> API
+    API --> Servicios["SMTP, WhatsApp, Stripe, Mercado Pago"]
 ```
 
-| Capa | Tecnologia |
-| --- | --- |
-| Frontend | React 19, Vinext, TypeScript, Bootstrap 5, Chart.js, Lucide |
-| Backend | PHP 8.2+, Laravel 12, JWT, DomPDF |
-| Datos | PostgreSQL 14+ |
-| Cache y procesos | Redis (recomendado para produccion) |
-| Desarrollo | Laragon, Composer y Node.js 22+ |
+## Instalación local
 
-## Requisitos
+### Requisitos
 
-- PHP 8.2 o superior, Composer 2 y extensiones `pgsql`, `mbstring`, `xml`, `curl`, `gd` y `zip`.
-- PostgreSQL 14 o superior.
-- Node.js 22.13 o superior y npm.
-- Un servidor SMTP para las invitaciones y recuperacion de contrasena en entornos reales.
+- PHP 8.2 o superior con `pdo_pgsql`, `mbstring`, `xml`, `curl`, `gd`, `zip` y `fileinfo`
+- Composer 2
+- PostgreSQL 14 o superior
+- Node.js 22.13 o superior
 
-## Inicio rapido en local
+### 1. Clonar el proyecto
 
-### 1. Preparar el backend
+```bash
+git clone https://github.com/franco77/RentoraFx.git
+cd RentoraFx
+```
 
-Desde la raiz del proyecto:
+### 2. Preparar la API
 
-```powershell
+```bash
 cd backend
 composer install
-Copy-Item .env.example .env
+cp .env.example .env
 php artisan key:generate
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 ```
 
-Edite `backend/.env` y configure PostgreSQL. Ejemplo para Laragon/pgAdmin:
+El último comando muestra una clave aleatoria. Edita `backend/.env` y completa estos valores:
 
 ```dotenv
-APP_URL=http://127.0.0.1:8000
-FRONTEND_URL=http://localhost:3000
+JWT_SECRET=la_clave_que_acabas_de_generar
 
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=rentora
-DB_USERNAME=postgres
-DB_PASSWORD=tu_contrasena
+DB_PASSWORD=tu_contraseña_de_postgresql
 
-CORS_ALLOWED_ORIGINS=http://localhost:3000
+RENTORA_ADMIN_EMAIL=admin@rentora.local
+RENTORA_ADMIN_PASSWORD=una_contraseña_segura
 ```
 
-Luego cree las tablas y los datos iniciales:
+> `JWT_SECRET` y `RENTORA_ADMIN_PASSWORD` son imprescindibles: sin el primero no se puede iniciar sesión y sin el segundo no se crea el administrador.
 
-```powershell
+Crea la base de datos, las tablas y el administrador, e inicia la API:
+
+```bash
+php scripts/create-database.php
 php artisan migrate --seed
-php artisan storage:link
-```
-
-### 2. Iniciar la API
-
-Abra una primera terminal:
-
-```powershell
-cd C:\laragon\www\erp-rental-house\backend
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-La API quedara disponible en `http://127.0.0.1:8000/api/v1`.
+### 3. Iniciar el panel
 
-### 3. Iniciar el panel web
+En otra terminal, desde la raíz del proyecto:
 
-Abra una segunda terminal:
-
-```powershell
-cd C:\laragon\www\erp-rental-house
+```bash
 npm install
 npm run dev
 ```
 
-Abra `http://localhost:3000` en el navegador. Si prefiere utilizar el runtime incluido en el entorno de desarrollo de Windows, ejecute:
+Abre <http://localhost:3000> e inicia sesión con el correo y la contraseña que pusiste en `backend/.env`.
 
-```powershell
-.\.node-runtime\node_modules\node\bin\node.exe .\node_modules\vinext\dist\cli.js dev
-```
+### 4. Activar las tareas automáticas (opcional)
 
-> La carpeta `.node-runtime` no se versiona. En una clonacion normal se recomienda instalar Node.js 22 y usar `npm run dev`.
+En una tercera terminal, desde `backend`:
 
-### 4. Procesos programados (recomendado)
-
-Abra una tercera terminal para procesar recordatorios y tareas calendarizadas:
-
-```powershell
-cd C:\laragon\www\erp-rental-house\backend
+```bash
 php artisan schedule:work
 ```
 
-## Configuracion
+| Tarea | Frecuencia | Qué hace |
+| --- | --- | --- |
+| `rentora:process-rents` | Cada día a la 01:10 | Genera recibos, marca atrasos y prepara recordatorios |
+| `rentora:dispatch-notifications` | Cada 5 minutos | Envía los avisos en cola |
 
-### Variables del frontend
+También puedes ejecutarlas a mano con `php artisan <tarea>`.
 
-El panel usa `NEXT_PUBLIC_API_URL`. En desarrollo se conecta por defecto a `http://127.0.0.1:8000/api/v1`. Para otro entorno cree `.env.local` en la raiz:
+## Datos de demostración
 
-```dotenv
-NEXT_PUBLIC_API_URL=https://api.tu-dominio.com/api/v1
+Para explorar el sistema con una cartera ficticia de 8 propiedades, 7 contratos, recibos, gastos e incidencias:
+
+```bash
+cd backend
+php artisan db:seed --class=DemoDataSeeder
 ```
 
-### Correo, invitaciones y recuperacion de contrasena
+Estas cuentas comparten la contraseña `Demo12345`:
 
-En `backend/.env`, configure un SMTP real antes de habilitar estas funciones para usuarios finales:
-
-```dotenv
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.tu-proveedor.com
-MAIL_PORT=587
-MAIL_USERNAME=notificaciones@tu-dominio.com
-MAIL_PASSWORD=tu_clave_smtp
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS=notificaciones@tu-dominio.com
-MAIL_FROM_NAME="Rentora"
-
-FRONTEND_URL=https://app.tu-dominio.com
-```
-
-Con `MAIL_MAILER=log`, Laravel no entrega correos: los guarda en el log para pruebas locales.
-
-### Ajustes desde el panel
-
-El modulo **Ajustes** guarda en la base de datos la informacion de organizacion, moneda, pais, zona horaria, apariencia, logo, impuestos, formatos de contrato/recibo, metodos de pago, limites de notificacion y plantillas de comunicacion.
-
-En **Ajustes → Pagos** se pueden preparar y activar Stripe y Mercado Pago por separado. Una pasarela solo puede activarse con el método Tarjeta habilitado, sus credenciales y el secreto de su webhook. Las claves privadas se cifran antes de persistirse, no vuelven a la interfaz y tampoco se guardan en la auditoría; el panel únicamente indica si ya están configuradas. Los inquilinos verán el acceso de pago correspondiente junto a cada recibo pendiente; una confirmación firmada actualiza el recibo una sola vez, incluso si el proveedor reintenta el aviso.
-
-### Claves API para integraciones
-
-En **Ajustes → Seguridad y auditoría**, un administrador puede crear credenciales dinámicas para una app móvil, tienda o integración externa. Cada clave tiene permisos de `read` o `read_write`, puede revocarse en cualquier momento y su secreto solo se muestra una vez. Para usarla, la integración debe enviar `Authorization: Bearer rnt_live_...` o el encabezado `X-API-Key`. Las claves de lectura solo permiten solicitudes `GET` y `HEAD`.
-
-## API REST
-
-Base URL: `/api/v1`  
-Autenticacion: `Authorization: Bearer <jwt>` en los endpoints protegidos.
-
-| Area | Endpoints principales |
+| Cuenta | Rol |
 | --- | --- |
-| Autenticacion | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `PATCH /auth/me/profile` (inquilino), `PATCH /auth/me/account` (administrador/propietario), `POST /auth/forgot-password`, `POST /auth/reset-password` |
-| Propiedades | `GET|POST /properties`, `GET|PUT|DELETE /properties/{id}` |
-| Inquilinos | `GET|POST /tenants`, `GET|PUT|DELETE /tenants/{id}` |
-| Contratos | `GET|POST /contracts`, `GET|PUT|DELETE /contracts/{id}`, `POST /contracts/{id}/generate-rents`, `POST /contracts/{id}/renewal-draft`, `POST /contracts/{id}/activate-renewal`, `GET /contracts/{id}/pdf` |
-| Cobros | `GET|POST /payments` |
-| Gastos | `GET|POST /expenses`, `PUT|DELETE /expenses/{id}` |
-| Proveedores | `GET|POST /suppliers`, `GET|PUT|DELETE /suppliers/{id}` |
-| Tickets | `GET|POST /tickets`, `GET|PATCH /tickets/{id}`, `POST /tickets/{id}/messages` |
-| Documentos | `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}` |
-| Reportes | `GET /dashboard`, `GET /reports/financial.csv` |
-| Calendario | `GET /calendar-events`, `POST /calendar-events`, `PATCH|DELETE /calendar-events/{id}` |
-| Sistema | `GET|PUT /settings`, `GET /notifications`, `PATCH /notifications/{id}/read`, `GET /audit-logs` |
-| Invitaciones | `GET|POST /invitations`, `DELETE /invitations/{id}`, `POST /invitations/accept` |
+| `propietaria@rentora.test` | Propietaria de tres inmuebles |
+| `carlos@rentora.test` | Inquilino al corriente de pago |
+| `diego@rentora.test` | Inquilino con rentas atrasadas |
 
-Las respuestas JSON siguen una estructura consistente y la API aplica controles de rol y validacion del lado del servidor. Para probarla, importe la URL base en Postman, Insomnia o en la aplicacion movil.
+El seeder no se ejecuta con `APP_ENV=production`. No cargues estos datos en un servidor accesible desde internet: la contraseña es pública.
 
-La especificación para clientes móviles y herramientas compatibles con Swagger/OpenAPI está disponible en [docs/openapi.yaml](docs/openapi.yaml). Puede importarse directamente en Postman, Insomnia o Swagger Editor.
+## Configuración
 
-## Calidad y verificaciones
+| Variable | Dónde | Para qué sirve |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `.env.local` (raíz) | URL de la API. Por defecto, `http://127.0.0.1:8000/api/v1` |
+| `JWT_SECRET` | `backend/.env` | Firma de las sesiones |
+| `FRONTEND_URL` | `backend/.env` | URL del panel en invitaciones, recuperación de contraseña y pagos |
+| `CORS_ALLOWED_ORIGINS` | `backend/.env` | Orígenes autorizados, separados por comas |
+| `MAIL_*` | `backend/.env` | Servidor de correo. Con `MAIL_MAILER=log` los mensajes se guardan en el log |
+| `WHATSAPP_*` | `backend/.env` | Credenciales de WhatsApp Cloud API |
 
-Desde la raiz del proyecto:
+El correo, WhatsApp, Stripe y Mercado Pago también se configuran desde **Configuración** en el panel. Sus claves secretas se guardan cifradas y no se vuelven a mostrar.
 
-```powershell
-npm run lint
-npm run build
+## API
+
+Todas las rutas cuelgan de `/api/v1`. La especificación OpenAPI está en [docs/openapi.yaml](docs/openapi.yaml) y puede importarse en Postman, Insomnia o Swagger Editor.
+
+```bash
+# Iniciar sesión
+curl -X POST http://127.0.0.1:8000/api/v1/auth/login \
+  -H "Accept: application/json" \
+  -d "email=admin@rentora.local" \
+  -d "password=tu_contraseña"
+
+# Consultar propiedades con el access_token recibido
+curl http://127.0.0.1:8000/api/v1/properties \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+Para integraciones entre sistemas, crea una clave en **Configuración → Seguridad y auditoría** y envíala en la cabecera `X-API-Key`. Las claves de solo lectura únicamente admiten peticiones `GET` y `HEAD`.
+
+Los importes se expresan en la unidad mínima de la moneda: `115000` equivale a 1.150,00 €.
+
+## Pruebas
+
+```bash
+# API (usa SQLite en memoria; no toca tu base de datos)
+cd backend
+php artisan test
+
+# Panel (compila y prueba), desde la raíz
 npm test
 ```
 
-Para el backend:
+## Estructura del proyecto
 
-```powershell
-cd backend
-php artisan test
-php artisan config:clear
+```text
+app/                  Panel web: vistas, formularios y cliente de la API
+backend/
+  app/                Controladores, modelos y servicios de Laravel
+  database/           Migraciones y seeders
+  resources/views/    Plantillas PDF de contratos y recibos
+  routes/             Rutas de la API y tareas programadas
+  tests/              Pruebas de la API
+docs/                 OpenAPI, arquitectura, despliegue y capturas
+tests/                Pruebas del panel
 ```
 
-## Despliegue en Hostinger VPS
+## Despliegue
 
-Para el conjunto completo (API Laravel, PostgreSQL, tareas programadas y panel Node.js) se recomienda un **VPS de Hostinger con Ubuntu 24.04**. El template Laravel de Hostinger incluye CloudPanel, PHP y Composer; tambien es posible instalar la pila manualmente. Hostinger documenta soporte para PostgreSQL, Node.js y acceso root en sus planes VPS. Consulte su guia vigente antes de elegir el plan: [Laravel VPS](https://www.hostinger.com/vps/laravel-hosting) y [Node.js en Hostinger](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/).
+La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS con Ubuntu, Nginx, PostgreSQL y HTTPS, además de las recomendaciones de seguridad y copias de respaldo.
 
-> No suba archivos `.env`, claves SMTP, llaves privadas, `vendor`, `node_modules` ni copias de seguridad a GitHub. Configurelos solamente en el servidor.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describe la arquitectura de referencia hacia la que evoluciona el proyecto; no todo lo que recoge está implementado.
 
-### 1. Preparar dominios y servidor
+## Limitaciones conocidas
 
-1. Cree un VPS Ubuntu 24.04 y acceda mediante SSH.
-2. Apunte los DNS a la IP del VPS, por ejemplo `app.tu-dominio.com` para el panel y `api.tu-dominio.com` para Laravel.
-3. Instale PHP 8.2+, extensiones PostgreSQL, Composer, Node.js 22, Nginx, PostgreSQL, Redis y Git. Si usa el template Laravel de Hostinger, valide las versiones antes de continuar.
-4. Cree una base de datos y usuario PostgreSQL dedicados. No exponga el puerto 5432 a internet.
+- El reporte financiero en CSV todavía no incluye los pagos registrados desde el panel, por lo que muestra ingresos a cero.
+- El rol de propietario ve a todos los inquilinos y eventos del calendario de la organización, no solo los de sus inmuebles.
+- Algunos errores de validación de la API se devuelven sin traducir.
 
-### 2. Obtener el codigo y preparar dependencias
+## Licencia
 
-```bash
-sudo mkdir -p /var/www/rentora
-sudo chown -R $USER:$USER /var/www/rentora
-git clone https://github.com/franco77/rentora.git /var/www/rentora
-
-cd /var/www/rentora
-npm ci
-npm run build
-
-cd backend
-composer install --no-dev --optimize-autoloader
-cp .env.example .env
-php artisan key:generate --force
-```
-
-Configure `backend/.env` con valores de produccion. Ejemplo orientativo:
-
-```dotenv
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://api.tu-dominio.com
-FRONTEND_URL=https://app.tu-dominio.com
-
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=rentora
-DB_USERNAME=rentora_app
-DB_PASSWORD=una_clave_larga_y_unica
-
-CORS_ALLOWED_ORIGINS=https://app.tu-dominio.com
-CACHE_STORE=redis
-QUEUE_CONNECTION=redis
-```
-
-En la raiz, cree `.env.local` para el panel:
-
-```dotenv
-NEXT_PUBLIC_API_URL=https://api.tu-dominio.com/api/v1
-```
-
-Vuelva a ejecutar `npm run build` despues de definir esa variable, ya que se incorpora a la compilacion del frontend.
-
-### 3. Migraciones, cache y permisos
-
-```bash
-cd /var/www/rentora/backend
-php artisan migrate --force
-php artisan storage:link
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-sudo chown -R www-data:www-data storage bootstrap/cache
-sudo chmod -R ug+rwx storage bootstrap/cache
-```
-
-Ejecute `php artisan db:seed --force` solo en una instalacion nueva y despues de revisar los datos que crea el seeder.
-
-### 4. Publicar API y frontend con Nginx
-
-Configure Nginx con dos virtual hosts:
-
-- `api.tu-dominio.com` debe tener como `root` `/var/www/rentora/backend/public` y reenviar las rutas no existentes a `index.php` mediante PHP-FPM.
-- `app.tu-dominio.com` debe hacer proxy a `http://127.0.0.1:3000`, donde se ejecutara `npm run start`.
-
-Ejemplo resumido para el panel:
-
-```nginx
-server {
-    listen 80;
-    server_name app.tu-dominio.com;
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-El bloque de la API depende de la version de PHP-FPM instalada. Debe incluir `try_files $uri $uri/ /index.php?$query_string` y apuntar al socket PHP-FPM correcto, por ejemplo `/run/php/php8.3-fpm.sock`.
-
-### 5. Mantener el frontend y tareas activos
-
-Use `systemd`, Supervisor o el administrador de procesos de CloudPanel para mantener el proceso Node.js. Ejemplo de servicio `rentora-web.service`:
-
-```ini
-[Unit]
-Description=Rentora web
-After=network.target
-
-[Service]
-Type=simple
-User=www-data
-WorkingDirectory=/var/www/rentora
-Environment=NODE_ENV=production
-ExecStart=/usr/bin/npm run start
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Actualice la ruta de `npm` si `which npm` devuelve otra ubicacion. Active el servicio:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now rentora-web
-```
-
-Agregue el programador Laravel al crontab del usuario de despliegue:
-
-```cron
-* * * * * cd /var/www/rentora/backend && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
-```
-
-Si habilita colas con Redis, ejecute tambien un worker persistente con Supervisor, por ejemplo `php artisan queue:work --sleep=3 --tries=3 --max-time=3600`.
-
-### 6. HTTPS, correo y validacion final
-
-1. Obtenga certificados TLS para ambos subdominios antes de habilitar usuarios. Hostinger publica una [guia actual para Certbot en VPS](https://www.hostinger.com/support/6865487-how-to-install-ssl-on-vps-using-certbot-at-hostinger/).
-2. Configure SMTP y realice una prueba de invitacion y recuperacion de contrasena.
-3. Compruebe que `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `APP_URL` y `NEXT_PUBLIC_API_URL` usen los dominios HTTPS definitivos.
-4. Verifique login, creacion de contrato, pago, PDF, ticket, exportacion CSV y restauracion de base de datos antes de abrir el sistema a usuarios.
-
-Para actualizar una version publicada:
-
-```bash
-cd /var/www/rentora
-git pull --ff-only origin main
-npm ci
-npm run build
-
-cd backend
-composer install --no-dev --optimize-autoloader
-php artisan migrate --force
-php artisan optimize
-sudo systemctl restart rentora-web
-```
-
-## Seguridad y operacion
-
-- Mantenga `APP_DEBUG=false` en produccion y genere un `APP_KEY` unico.
-- Use contrasenas largas para PostgreSQL, SMTP y cuentas administrativas; no las copie al repositorio.
-- Restrinja PostgreSQL y Redis a la red privada/local y active firewall para exponer solo SSH, HTTP y HTTPS.
-- Realice copias diarias verificadas de PostgreSQL (por ejemplo con `pg_dump`) y de `storage/app`; pruebe restauraciones periodicamente.
-- Configure monitorizacion de disponibilidad, espacio en disco, logs de Laravel, proceso Node.js, cron y certificados.
-- Antes de conectar una pasarela de pago o WhatsApp, guarde sus credenciales en variables de entorno y valide los webhooks con firma.
-
-## Estado y siguientes pasos
-
-La base funcional cubre la gestion operativa, financiera y de comunicacion del sistema. Para una salida comercial se recomiendan estas mejoras:
-
-- Integracion certificada con Stripe, Mercado Pago, PayPal o la pasarela del pais objetivo.
-- Integracion oficial de WhatsApp Business y plantillas aprobadas.
-- Pruebas automatizadas de API, flujos de permisos y pruebas end-to-end del panel.
-- Almacenamiento de archivos en S3 compatible, CDN, antivirus y limites de carga.
-- Multiempresa/multitenancy avanzado, facturacion electronica local y conciliacion bancaria.
-- Observabilidad centralizada, backups fuera del VPS y plan de recuperacion ante desastres.
-
----
-
-Proyecto privado de administracion inmobiliaria. Antes de reutilizarlo o distribuirlo, defina la licencia y las politicas de tratamiento de datos aplicables a su pais.
+Este repositorio no incluye una licencia de código abierto. El código puede consultarse, pero su uso, modificación o distribución requiere autorización de su autor.

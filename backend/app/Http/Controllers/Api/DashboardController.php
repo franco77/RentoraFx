@@ -27,7 +27,7 @@ class DashboardController extends Controller
             $properties->whereHas('leases', fn (Builder $q) => $q->where('tenant_id', $user->id));
         }
 
-        $payments = Payment::query()->where('organization_id', $org)->where('status', 'confirmed');
+        $payments = Payment::query()->where('organization_id', $org)->where('status', 'succeeded');
         $expenses = Expense::query()->where('organization_id', $org);
         $invoices = Invoice::query()->where('organization_id', $org)->whereIn('status', ['pending', 'overdue']);
         $tickets = Ticket::query()->where('organization_id', $org)->whereNotIn('status', ['resolved', 'closed']);

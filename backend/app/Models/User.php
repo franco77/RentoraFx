@@ -29,6 +29,7 @@ class User extends Authenticatable
         'email',
         'role',
         'phone',
+        'avatar_data_url',
         'status',
         'password',
     ];

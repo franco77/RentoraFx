@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   Building2,
   Eye,
@@ -65,6 +65,8 @@ import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  retryNotification,
+  sendTestNotification,
   getContracts,
   getTickets,
   generateContractRents,
@@ -74,6 +76,7 @@ import {
   login,
   downloadDocument,
   downloadContractPdf,
+  downloadReceiptPdf,
   downloadFinancialReport,
   refreshSession,
   saveSettings,
@@ -103,6 +106,7 @@ import {
 } from "./api";
 
 const STORAGE_KEY = "rentora_session";
+const AUTH_FAILURE_EVENT = "rentora:unauthenticated";
 
 export default function RentoraApp() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -122,6 +126,13 @@ export default function RentoraApp() {
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
   const [booting, setBooting] = useState(true);
+  const authRecoveryInProgress = useRef(false);
+
+  const persist = useCallback((next: AuthSession | null) => {
+    setSession(next);
+    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(STORAGE_KEY);
+  }, []);
 
   const loadPortfolio = useCallback(async (token: string) => {
     const now = new Date();
@@ -160,11 +171,21 @@ export default function RentoraApp() {
     setApiKeys(apiKeys.status === "fulfilled" ? apiKeys.value.data : []);
   }, []);
 
-  const persist = (next: AuthSession | null) => {
-    setSession(next);
-    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else sessionStorage.removeItem(STORAGE_KEY);
-  };
+  useEffect(() => {
+    const recoverSession = async () => {
+      if (!session || authRecoveryInProgress.current) return;
+      authRecoveryInProgress.current = true;
+      try {
+        persist(await refreshSession(session.refresh_token));
+      } catch {
+        persist(null);
+      } finally {
+        authRecoveryInProgress.current = false;
+      }
+    };
+    window.addEventListener(AUTH_FAILURE_EVENT, recoverSession);
+    return () => window.removeEventListener(AUTH_FAILURE_EVENT, recoverSession);
+  }, [persist, session]);
 
   useEffect(() => {
     const restore = async () => {
@@ -192,16 +213,18 @@ export default function RentoraApp() {
   useEffect(() => {
     if (!session) return;
 
-    const load = async () => {
-      await loadPortfolio(session.access_token);
-    };
-    void load();
-  }, [session, loadPortfolio]);
+    void loadPortfolio(session.access_token).catch(() => persist(null));
+  }, [session, loadPortfolio, persist]);
 
   const handleLoadCalendarEvents = useCallback(async (range: { from: string; to: string }) => {
     if (!session) return;
-    const result = await getCalendarEvents(session.access_token, range);
-    setCalendarEvents(result.data);
+    try {
+      const result = await getCalendarEvents(session.access_token, range);
+      setCalendarEvents(result.data);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) return;
+      throw caught;
+    }
   }, [session]);
 
   if (booting) {
@@ -301,6 +324,10 @@ export default function RentoraApp() {
 
   const handleDownloadContract = async (contract: ApiContract) => {
     await downloadContractPdf(session.access_token, contract.id, contract.code);
+  };
+
+  const handleDownloadReceipt = async (invoiceId: string, code: string) => {
+    await downloadReceiptPdf(session.access_token, invoiceId, code);
   };
 
   const handleCreatePayment = async (payload: PaymentPayload) => {
@@ -420,7 +447,15 @@ export default function RentoraApp() {
     await changePassword(session.access_token, payload);
   };
   const handleCreateInvitation = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => createInvitation(session.access_token, payload);
-  const handleLoadInvitations = async () => { const result = await getInvitations(session.access_token); setInvitations(result.data); };
+  const handleLoadInvitations = async () => {
+    try {
+      const result = await getInvitations(session.access_token);
+      setInvitations(result.data);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) return;
+      throw caught;
+    }
+  };
   const handleRevokeInvitation = async (id: string) => { await deleteInvitation(session.access_token, id); await handleLoadInvitations(); };
   const handleCreateApiKey = async (payload: { name: string; scope: "read" | "read_write" }) => {
     const result = await createApiKey(session.access_token, payload);
@@ -444,6 +479,18 @@ export default function RentoraApp() {
   const handleMarkAllNotificationsRead = async () => {
     await markAllNotificationsRead(session.access_token);
     await loadPortfolio(session.access_token);
+  };
+
+  const handleRetryNotification = async (notificationId: string) => {
+    const result = await retryNotification(session.access_token, notificationId);
+    setNotifications((current) => current?.map((notification) =>
+      notification.id === notificationId ? result.data : notification,
+    ) ?? current);
+  };
+
+  const handleSendTestNotification = async (channel: "email" | "whatsapp") => {
+    const result = await sendTestNotification(session.access_token, channel);
+    setNotifications((current) => current ? [result.data, ...current.filter((notification) => notification.id !== result.data.id)] : [result.data]);
   };
 
   const handleExportFinancialReport = async (filters: FinancialReportFilters = {}) => {
@@ -479,6 +526,7 @@ export default function RentoraApp() {
       onActivateRenewal={handleActivateRenewal}
       onGenerateContractRents={handleGenerateContractRents}
       onDownloadContract={handleDownloadContract}
+      onDownloadReceipt={handleDownloadReceipt}
       onUploadDocument={handleUploadDocument}
       onDeleteDocument={handleDeleteDocument}
       onDownloadDocument={handleDownloadDocument}
@@ -497,6 +545,8 @@ export default function RentoraApp() {
       onDownloadTicketEvidence={handleDownloadTicketEvidence}
       onMarkNotificationRead={handleMarkNotificationRead}
       onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+      onRetryNotification={handleRetryNotification}
+      onSendTestNotification={handleSendTestNotification}
       onExportFinancialReport={handleExportFinancialReport}
       onCreateTicketMessage={handleCreateTicketMessage}
       onCreateCalendarEvent={handleCreateCalendarEvent}

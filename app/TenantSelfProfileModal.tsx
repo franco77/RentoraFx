@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { ChangeEvent, FormEvent, useRef, useState } from "react";
 import { LoaderCircle, Save, UserRound, X } from "lucide-react";
 import { ApiError } from "./api";
+import ProfileAvatar from "./ProfileAvatar";
 import type { AuthUser, TenantSelfProfilePayload } from "./api";
 
 type TenantSelfProfileModalProps = {
@@ -15,6 +16,17 @@ export default function TenantSelfProfileModal({ user, onClose, onSubmit }: Tena
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const profile = user.tenant_profile;
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(user.avatar_data_url ?? null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const selectAvatar = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { setError("La foto no puede superar 2 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setAvatarDataUrl(String(reader.result)); setError(""); };
+    reader.onerror = () => setError("No se pudo leer la imagen seleccionada.");
+    reader.readAsDataURL(file);
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -25,6 +37,7 @@ export default function TenantSelfProfileModal({ user, onClose, onSubmit }: Tena
       await onSubmit({
         name: String(form.get("name") ?? "").trim(),
         phone: String(form.get("phone") ?? "").trim(),
+        avatar_data_url: avatarDataUrl,
         preferred_channel: String(form.get("preferred_channel") ?? "email") as TenantSelfProfilePayload["preferred_channel"],
         emergency_contact: {
           name: String(form.get("emergency_name") ?? "").trim(),
@@ -53,6 +66,7 @@ export default function TenantSelfProfileModal({ user, onClose, onSubmit }: Tena
         </div>
         {error && <div className="auth-error property-form-error">{error}</div>}
         <div className="property-form-grid">
+          <div className="profile-avatar-editor field-span-2"><ProfileAvatar name={user.name} avatarDataUrl={avatarDataUrl} className="profile-avatar-large" /><div><strong>Foto de perfil</strong><small>PNG, JPG o WebP · Máximo 2 MB</small><div><input ref={avatarInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={selectAvatar} /><button type="button" onClick={() => avatarInput.current?.click()}>Subir foto</button>{avatarDataUrl && <button type="button" className="profile-avatar-remove" onClick={() => setAvatarDataUrl(null)}>Usar avatar</button>}</div></div></div>
           <div className="field-group field-span-2"><label htmlFor="profile-name">Nombre completo</label><input id="profile-name" name="name" defaultValue={user.name} maxLength={160} required /></div>
           <div className="field-group"><label htmlFor="profile-email">Email</label><input id="profile-email" value={user.email} disabled /></div>
           <div className="field-group"><label htmlFor="profile-phone">Teléfono</label><input id="profile-phone" name="phone" defaultValue={user.phone ?? ""} maxLength={50} /></div>

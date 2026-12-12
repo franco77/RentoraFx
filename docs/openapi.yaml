@@ -168,6 +168,8 @@ paths:
     put: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Actualiza organización, apariencia, impuestos, pagos y plantillas, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SettingsInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
   /payments/checkout:
     post: { tags: [Pagos], security: [{ bearerAuth: [] }], summary: Crea una sesión de checkout para un recibo visible del usuario, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+  /invoices/{invoiceId}/receipt.pdf:
+    get: { tags: [Pagos], security: [{ bearerAuth: [] }], summary: Descarga el recibo PDF de una renta visible para el usuario, parameters: [{ name: invoiceId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: Recibo PDF, content: { application/pdf: { schema: { type: string, format: binary } } } } } }
   /payments/webhooks/{gateway}:
     post: { tags: [Pagos], summary: Recibe confirmaciones firmadas de Stripe o Mercado Pago, parameters: [{ name: gateway, in: path, required: true, schema: { type: string, enum: [stripe, mercado_pago] } }], responses: { '200': { description: Evento recibido }, '401': { description: Firma inválida } } }
   /api-keys:
@@ -181,6 +183,10 @@ paths:
     patch: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Marca una notificación como leída, parameters: [{ name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { $ref: '#/components/responses/Data' } } }
   /notifications/mark-all-read:
     post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Marca todas las notificaciones como leídas, responses: { '200': { $ref: '#/components/responses/Data' } } }
+  /notifications/test:
+    post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Envía una notificación de prueba al administrador o propietario actual, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [channel], properties: { channel: { type: string, enum: [email, whatsapp] } } } } } }, responses: { '200': { $ref: '#/components/responses/Data' }, '422': { $ref: '#/components/responses/Error' } } }
+  /notifications/{notificationId}/retry:
+    post: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Reintenta una notificación fallida, parameters: [{ name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { $ref: '#/components/responses/Data' }, '422': { $ref: '#/components/responses/Error' } } }
   /audit-logs:
     get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Lista auditoría para administrador o propietario, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
   /invitations:

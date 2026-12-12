@@ -86,6 +86,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'avatar_data_url' => ['nullable', 'string', 'max:3000000', 'regex:/^data:image\/(png|jpe?g|webp);base64,/i'],
             'preferred_channel' => ['required', 'in:email,whatsapp,phone'],
             'emergency_contact' => ['nullable', 'array'],
             'emergency_contact.name' => ['nullable', 'string', 'max:160'],
@@ -96,9 +97,14 @@ class AuthController extends Controller
             $before = [
                 'name' => $user->name,
                 'phone' => $user->phone,
+                'has_avatar' => filled($user->avatar_data_url),
                 'profile' => $user->tenantProfile?->only(['preferred_channel', 'emergency_contact']),
             ];
-            $user->update(['name' => $data['name'], 'phone' => $data['phone'] ?? null]);
+            $userUpdate = ['name' => $data['name'], 'phone' => $data['phone'] ?? null];
+            if (array_key_exists('avatar_data_url', $data)) {
+                $userUpdate['avatar_data_url'] = $data['avatar_data_url'];
+            }
+            $user->update($userUpdate);
             $user->tenantProfile()->updateOrCreate([], [
                 'preferred_channel' => $data['preferred_channel'],
                 'emergency_contact' => $data['emergency_contact'] ?? null,
@@ -117,13 +123,18 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:160'],
             'email' => ['required', 'email', 'max:160', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:50'],
+            'avatar_data_url' => ['nullable', 'string', 'max:3000000', 'regex:/^data:image\/(png|jpe?g|webp);base64,/i'],
         ]);
-        $before = $user->only(['name', 'email', 'phone']);
-        $user->update([
+        $before = [...$user->only(['name', 'email', 'phone']), 'has_avatar' => filled($user->avatar_data_url)];
+        $userUpdate = [
             'name' => $data['name'],
             'email' => mb_strtolower($data['email']),
             'phone' => $data['phone'] ?? null,
-        ]);
+        ];
+        if (array_key_exists('avatar_data_url', $data)) {
+            $userUpdate['avatar_data_url'] = $data['avatar_data_url'];
+        }
+        $user->update($userUpdate);
         $this->auditAccountProfileUpdate($request, $user, $before);
 
         return response()->json(['data' => $this->userPayload($user->fresh()->load(['organization', 'tenantProfile']))]);
@@ -182,6 +193,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'role' => $user->role,
             'phone' => $user->phone,
+            'avatar_data_url' => $user->avatar_data_url,
             'organization' => $user->organization,
             'tenant_profile' => $user->role === 'tenant' ? $user->tenantProfile?->only(['preferred_channel', 'emergency_contact']) : null,
         ];
@@ -202,6 +214,7 @@ class AuthController extends Controller
             'after_data' => json_encode([
                 'name' => $user->name,
                 'phone' => $user->phone,
+                'has_avatar' => filled($user->avatar_data_url),
                 'profile' => $user->tenantProfile?->only(['preferred_channel', 'emergency_contact']),
             ]),
             'correlation_id' => (string) Str::uuid(),
@@ -221,7 +234,7 @@ class AuthController extends Controller
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
             'before_data' => json_encode($before),
-            'after_data' => json_encode($user->only(['name', 'email', 'phone'])),
+            'after_data' => json_encode([...$user->only(['name', 'email', 'phone']), 'has_avatar' => filled($user->avatar_data_url)]),
             'correlation_id' => (string) Str::uuid(),
             'created_at' => now(),
         ]);

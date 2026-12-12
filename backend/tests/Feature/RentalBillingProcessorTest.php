@@ -69,5 +69,10 @@ class RentalBillingProcessorTest extends TestCase
         $this->artisan('rentora:process-rents', ['--date' => '2026-08-15'])
             ->expectsOutputToContain('Contratos procesados: 0')
             ->assertExitCode(0);
+
+        $this->assertDatabaseHas('automation_runs', [
+            'task' => 'rent_processing',
+            'status' => 'completed',
+        ]);
     }
 }

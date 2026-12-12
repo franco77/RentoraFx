@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Organization;
+use App\Models\AutomationRun;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -104,6 +105,100 @@ class SettingsApiTest extends TestCase
                 'settings.notifications.monthly_limit',
                 'settings.notifications.overdue_notice_days',
             ]);
+    }
+
+    public function test_notification_channel_status_is_public_without_exposing_credentials(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR',
+            'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
+        ]);
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id, 'role' => 'admin',
+            'password' => 'ValidPassword!123',
+        ]);
+        config([
+            'mail.default' => 'smtp',
+            'mail.mailers.smtp.host' => 'smtp.rentora.test',
+            'services.whatsapp.access_token' => 'private-whatsapp-token',
+            'services.whatsapp.phone_number_id' => '123456789',
+        ]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'ValidPassword!123',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($token)->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonPath('data.settings.notifications.channel_status.email.ready', true)
+            ->assertJsonPath('data.settings.notifications.channel_status.whatsapp.ready', true)
+            ->assertJsonMissingPath('data.settings.notifications.channel_status.whatsapp.access_token')
+            ->assertDontSee('private-whatsapp-token');
+    }
+
+    public function test_settings_expose_the_latest_automation_state_without_its_internal_summary(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR',
+            'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
+        ]);
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id, 'role' => 'admin',
+            'password' => 'ValidPassword!123',
+        ]);
+        AutomationRun::create([
+            'task' => 'rent_processing', 'status' => 'completed',
+            'summary' => ['leases' => 12, 'generated' => 14],
+            'started_at' => now()->subMinute(), 'finished_at' => now(),
+        ]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'ValidPassword!123',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($token)->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonPath('data.settings.automation.rent_processing.status', 'completed')
+            ->assertJsonPath('data.settings.automation.notification_dispatch', null)
+            ->assertJsonMissingPath('data.settings.automation.rent_processing.summary')
+            ->assertDontSee('"leases":12');
+    }
+
+    public function test_communication_credentials_are_encrypted_per_organization_and_are_never_returned(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR',
+            'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
+        ]);
+        $admin = User::factory()->create([
+            'organization_id' => $organization->id, 'role' => 'admin',
+            'password' => 'ValidPassword!123',
+        ]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $admin->email, 'password' => 'ValidPassword!123',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($token)->putJson('/api/v1/settings', [
+            'organization' => ['name' => 'Rentora Test', 'country' => 'ES', 'currency' => 'EUR', 'timezone' => 'Europe/Madrid'],
+            'settings' => ['communication' => [
+                'email' => [
+                    'host' => 'smtp.rentora.test', 'port' => 587, 'encryption' => 'tls', 'username' => 'alerts@rentora.test',
+                    'password' => 'smtp-private-password', 'from_address' => 'alerts@rentora.test', 'from_name' => 'Rentora Avisos',
+                ],
+                'whatsapp' => [
+                    'phone_number_id' => '123456789', 'access_token' => 'whatsapp-private-token', 'api_version' => 'v21.0',
+                ],
+            ]],
+        ])->assertOk()
+            ->assertJsonPath('data.settings.communication.email.host', 'smtp.rentora.test')
+            ->assertJsonPath('data.settings.communication.email.password_configured', true)
+            ->assertJsonPath('data.settings.communication.whatsapp.access_token_configured', true)
+            ->assertJsonPath('data.settings.notifications.channel_status.email.ready', true)
+            ->assertJsonPath('data.settings.notifications.channel_status.whatsapp.ready', true)
+            ->assertJsonMissingPath('data.settings.communication.email.password')
+            ->assertJsonMissingPath('data.settings.communication.whatsapp.access_token');
+
+        $stored = \App\Models\SystemSetting::query()->where('organization_id', $organization->id)->where('key', 'communication')->value('value');
+        $this->assertNotSame('smtp-private-password', $stored['email']['password']);
+        $this->assertNotSame('whatsapp-private-token', $stored['whatsapp']['access_token']);
     }
 
     public function test_gateway_credentials_are_encrypted_and_never_returned_to_the_client(): void

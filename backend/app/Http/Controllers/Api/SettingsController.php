@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\CommunicationChannelSettings;
+use App\Services\AutomationRunMonitor;
+use App\Services\NotificationChannelStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +18,14 @@ use Illuminate\Validation\ValidationException;
 
 class SettingsController extends Controller
 {
+    public function __construct(
+        private readonly NotificationChannelStatus $notificationChannelStatus,
+        private readonly CommunicationChannelSettings $communicationChannelSettings,
+        private readonly AutomationRunMonitor $automationRunMonitor,
+    )
+    {
+    }
+
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -24,6 +35,11 @@ class SettingsController extends Controller
         if (is_array($settings['payments'] ?? null)) {
             $settings['payments'] = $this->publicPaymentSettings($settings['payments']);
         }
+        $notifications = is_array($settings['notifications'] ?? null) ? $settings['notifications'] : [];
+        $notifications['channel_status'] = $this->notificationChannelStatus->all($user->organization_id);
+        $settings['notifications'] = $notifications;
+        $settings['communication'] = $this->communicationChannelSettings->public($user->organization_id);
+        $settings['automation'] = $this->automationRunMonitor->latest();
 
         return response()->json(['data' => [
             'organization' => $user->organization,
@@ -74,19 +90,43 @@ class SettingsController extends Controller
             'settings.notifications.email_enabled' => ['nullable', 'boolean'],
             'settings.notifications.whatsapp_enabled' => ['nullable', 'boolean'],
             'settings.notifications.monthly_limit' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'settings.notifications.rent_overdue_reminder_days' => ['nullable', 'integer', 'min:1', 'max:90'],
             'settings.notifications.overdue_notice_days' => ['nullable', 'integer', 'min:0', 'max:90'],
             'settings.notifications.lease_expiry_enabled' => ['nullable', 'boolean'],
             'settings.notifications.lease_expiry_notice_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'settings.communication' => ['nullable', 'array'],
+            'settings.communication.email' => ['nullable', 'array'],
+            'settings.communication.email.host' => ['nullable', 'string', 'max:255'],
+            'settings.communication.email.port' => ['nullable', 'integer', 'min:1', 'max:65535'],
+            'settings.communication.email.encryption' => ['nullable', Rule::in(['tls', 'ssl', 'none'])],
+            'settings.communication.email.username' => ['nullable', 'string', 'max:255'],
+            'settings.communication.email.password' => ['nullable', 'string', 'max:255'],
+            'settings.communication.email.from_address' => ['nullable', 'email:rfc', 'max:255'],
+            'settings.communication.email.from_name' => ['nullable', 'string', 'max:160'],
+            'settings.communication.whatsapp' => ['nullable', 'array'],
+            'settings.communication.whatsapp.phone_number_id' => ['nullable', 'string', 'max:80'],
+            'settings.communication.whatsapp.access_token' => ['nullable', 'string', 'max:1000'],
+            'settings.communication.whatsapp.api_version' => ['nullable', 'string', 'max:20'],
+            'settings.communication.whatsapp.use_templates' => ['nullable', 'boolean'],
+            'settings.communication.whatsapp.due_template_name' => ['nullable', 'string', 'max:160'],
+            'settings.communication.whatsapp.overdue_template_name' => ['nullable', 'string', 'max:160'],
+            'settings.communication.whatsapp.template_language' => ['nullable', 'string', 'max:20'],
+            'settings.communication.whatsapp.template_parameters' => ['nullable', 'array', 'max:10'],
+            'settings.communication.whatsapp.template_parameters.*' => [Rule::in(['inquilino', 'propiedad', 'importe', 'fecha_vencimiento', 'dias_atraso'])],
             'settings.templates' => ['nullable', 'array'],
             'settings.templates.rent_reminder_subject' => ['nullable', 'string', 'max:160'],
             'settings.templates.rent_reminder_email' => ['nullable', 'string', 'max:4000'],
             'settings.templates.rent_reminder_whatsapp' => ['nullable', 'string', 'max:1600'],
+            'settings.templates.rent_overdue_subject' => ['nullable', 'string', 'max:160'],
+            'settings.templates.rent_overdue_email' => ['nullable', 'string', 'max:4000'],
+            'settings.templates.rent_overdue_whatsapp' => ['nullable', 'string', 'max:1600'],
             'settings.templates.lease_expiry_subject' => ['nullable', 'string', 'max:160'],
             'settings.templates.lease_expiry_email' => ['nullable', 'string', 'max:4000'],
             'settings.templates.lease_expiry_whatsapp' => ['nullable', 'string', 'max:1600'],
         ]);
 
         $this->validateGatewayActivation($user, $data);
+        $this->validateWhatsAppTemplateSettings($data);
 
         DB::transaction(function () use ($request, $user, $data) {
             $before = $user->organization->toArray();
@@ -96,9 +136,11 @@ class SettingsController extends Controller
                     'organization_id' => $user->organization_id,
                     'key' => $key,
                 ]);
-                $setting->value = $key === 'payments'
-                    ? $this->normalizePaymentSettings($value, $setting->value ?? [])
-                    : $value;
+                $setting->value = match ($key) {
+                    'payments' => $this->normalizePaymentSettings($value, $setting->value ?? []),
+                    'communication' => $this->normalizeCommunicationSettings($value, $setting->value ?? []),
+                    default => $value,
+                };
                 if ($setting->exists) {
                     $setting->version++;
                 }
@@ -204,10 +246,63 @@ class SettingsController extends Controller
         return $payments;
     }
 
+    private function normalizeCommunicationSettings(array $communication, array $existing): array
+    {
+        $email = is_array($communication['email'] ?? null) ? $communication['email'] : [];
+        $storedEmail = is_array($existing['email'] ?? null) ? $existing['email'] : [];
+        $whatsapp = is_array($communication['whatsapp'] ?? null) ? $communication['whatsapp'] : [];
+        $storedWhatsapp = is_array($existing['whatsapp'] ?? null) ? $existing['whatsapp'] : [];
+
+        return [
+            'email' => [
+                'host' => $email['host'] ?? $storedEmail['host'] ?? null,
+                'port' => $email['port'] ?? $storedEmail['port'] ?? 587,
+                'encryption' => $email['encryption'] ?? $storedEmail['encryption'] ?? 'tls',
+                'username' => $email['username'] ?? $storedEmail['username'] ?? null,
+                'password' => filled($email['password'] ?? null)
+                    ? Crypt::encryptString($email['password'])
+                    : ($storedEmail['password'] ?? null),
+                'from_address' => $email['from_address'] ?? $storedEmail['from_address'] ?? null,
+                'from_name' => $email['from_name'] ?? $storedEmail['from_name'] ?? null,
+            ],
+            'whatsapp' => [
+                'phone_number_id' => $whatsapp['phone_number_id'] ?? $storedWhatsapp['phone_number_id'] ?? null,
+                'access_token' => filled($whatsapp['access_token'] ?? null)
+                    ? Crypt::encryptString($whatsapp['access_token'])
+                    : ($storedWhatsapp['access_token'] ?? null),
+                'api_version' => $whatsapp['api_version'] ?? $storedWhatsapp['api_version'] ?? 'v21.0',
+                'use_templates' => (bool) ($whatsapp['use_templates'] ?? $storedWhatsapp['use_templates'] ?? false),
+                'due_template_name' => $whatsapp['due_template_name'] ?? $storedWhatsapp['due_template_name'] ?? null,
+                'overdue_template_name' => $whatsapp['overdue_template_name'] ?? $storedWhatsapp['overdue_template_name'] ?? null,
+                'template_language' => $whatsapp['template_language'] ?? $storedWhatsapp['template_language'] ?? 'es',
+                'template_parameters' => $whatsapp['template_parameters'] ?? $storedWhatsapp['template_parameters'] ?? ['inquilino', 'propiedad', 'importe', 'fecha_vencimiento', 'dias_atraso'],
+            ],
+        ];
+    }
+
+    private function validateWhatsAppTemplateSettings(array $data): void
+    {
+        $whatsapp = data_get($data, 'settings.communication.whatsapp');
+        if (! is_array($whatsapp) || ! ($whatsapp['use_templates'] ?? false)) {
+            return;
+        }
+
+        $errors = [];
+        if (blank($whatsapp['due_template_name'] ?? null)) {
+            $errors['settings.communication.whatsapp.due_template_name'][] = 'Indica la plantilla para rentas próximas a vencer.';
+        }
+        if (blank($whatsapp['overdue_template_name'] ?? null)) {
+            $errors['settings.communication.whatsapp.overdue_template_name'][] = 'Indica la plantilla para rentas vencidas.';
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
     private function redactSensitiveData(array $data): array
     {
         array_walk_recursive($data, function (&$value, $key): void {
-            if (in_array($key, ['secret_key', 'webhook_secret', 'access_token'], true) && filled($value)) {
+            if (in_array($key, ['secret_key', 'webhook_secret', 'access_token', 'password'], true) && filled($value)) {
                 $value = '[REDACTED]';
             }
         });

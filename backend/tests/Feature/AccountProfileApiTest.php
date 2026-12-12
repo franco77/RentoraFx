@@ -21,12 +21,14 @@ class AccountProfileApiTest extends TestCase
             'name' => 'Administradora Rentora',
             'email' => 'perfil@rentora.test',
             'phone' => '+34 600 123 456',
+            'avatar_data_url' => 'data:image/png;base64,dGVzdA==',
         ])->assertOk()
             ->assertJsonPath('data.name', 'Administradora Rentora')
             ->assertJsonPath('data.email', 'perfil@rentora.test')
-            ->assertJsonPath('data.phone', '+34 600 123 456');
+            ->assertJsonPath('data.phone', '+34 600 123 456')
+            ->assertJsonPath('data.avatar_data_url', 'data:image/png;base64,dGVzdA==');
 
-        $this->assertDatabaseHas('users', ['id' => $admin->id, 'email' => 'perfil@rentora.test']);
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'email' => 'perfil@rentora.test', 'avatar_data_url' => 'data:image/png;base64,dGVzdA==']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'auth.profile_updated', 'entity_id' => $admin->id]);
     }
 }

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Chart from "chart.js/auto";
 import {
   AlertTriangle,
+  Activity,
   BarChart3,
   Bell,
   Building2,
@@ -18,17 +18,20 @@ import {
   FilePlus2,
   FileText,
   Gauge,
+  Handshake,
   Headphones,
   Home,
   KeyRound,
   LayoutDashboard,
   LoaderCircle,
+  LogOut,
   Menu,
   MessageSquareText,
   Moon,
   Pencil,
   Plus,
   ReceiptText,
+  RefreshCw,
   Search,
   ShieldCheck,
   Settings,
@@ -56,6 +59,8 @@ import ChangePasswordModal from "./ChangePasswordModal";
 import AccountProfileModal from "./AccountProfileModal";
 import AccessFormModal from "./AccessFormModal";
 import CalendarEventModal from "./CalendarEventModal";
+import ProfileAvatar from "./ProfileAvatar";
+import PortfolioDashboard from "./PortfolioDashboard";
 import { ApiError } from "./api";
 import type {
   ApiAuditLog,
@@ -137,6 +142,7 @@ type RentalDashboardProps = {
   onActivateRenewal: (contractId: string) => Promise<void>;
   onGenerateContractRents: (contractId: string) => Promise<string>;
   onDownloadContract: (contract: ApiContract) => Promise<void>;
+  onDownloadReceipt: (invoiceId: string, code: string) => Promise<void>;
   onUploadDocument: (payload: DocumentPayload) => Promise<void>;
   onDeleteDocument: (documentId: string) => Promise<void>;
   onDownloadDocument: (document: ApiDocument) => Promise<void>;
@@ -180,6 +186,8 @@ type RentalDashboardProps = {
   onRevokeApiKey: (id: string) => Promise<void>;
   onMarkNotificationRead: (notificationId: string) => Promise<void>;
   onMarkAllNotificationsRead: () => Promise<void>;
+  onRetryNotification: (notificationId: string) => Promise<void>;
+  onSendTestNotification: (channel: "email" | "whatsapp") => Promise<void>;
   onExportFinancialReport: (filters?: FinancialReportFilters) => Promise<void>;
   onLogout: () => void;
 };
@@ -195,7 +203,7 @@ const navigation: {
   { key: "contratos", label: "Contratos", icon: FileSignature },
   { key: "documentos", label: "Documentos", icon: FileText },
   { key: "pagos", label: "Cobros y pagos", icon: WalletCards },
-  { key: "proveedores", label: "Proveedores", icon: Wrench },
+  { key: "proveedores", label: "Proveedores", icon: Handshake },
   { key: "tickets", label: "Mantenimiento", icon: Wrench },
   { key: "calendario", label: "Calendario", icon: CalendarDays },
   { key: "reportes", label: "Reportes", icon: BarChart3 },
@@ -206,9 +214,9 @@ const pageTitles: Record<
   { eyebrow: string; title: string; description: string; action: string }
 > = {
   panel: {
-    eyebrow: "Viernes, 29 de agosto",
-    title: "Buenos días, María",
-    description: "Aquí tienes el estado de tu cartera hoy.",
+    eyebrow: "",
+    title: "Resumen de la cartera",
+    description: "",
     action: "Nueva operación",
   },
   propiedades: {
@@ -289,83 +297,18 @@ function Status({ value }: { value: string }) {
   );
 }
 
+function todayLabel() {
+  const label = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function formatMoney(minor: number, currency = "EUR") {
   return new Intl.NumberFormat("es-ES", {
     style: "currency",
     currency,
     maximumFractionDigits: 0,
-  }).format(minor / 100);
-}
-
-function CashflowChart({ cashflow, currency }: { cashflow: DashboardSummary["cashflow"]; currency: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (!canvas.current) return;
-    const chart = new Chart(canvas.current, {
-      type: "bar",
-      data: {
-        labels: cashflow.map((month) => new Date(`${month.month}T12:00:00`).toLocaleDateString("es-ES", { month: "short" }).replace(".", "")),
-        datasets: [
-          {
-            label: "Ingresos",
-            data: cashflow.map((month) => month.income_minor / 100),
-            backgroundColor: "#3874ff",
-            borderRadius: 3,
-            barPercentage: 0.72,
-            categoryPercentage: 0.62,
-          },
-          {
-            label: "Gastos",
-            data: cashflow.map((month) => month.expenses_minor / 100),
-            backgroundColor: "#85a9ff",
-            borderRadius: 3,
-            barPercentage: 0.72,
-            categoryPercentage: 0.62,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: "#141824",
-            padding: 12,
-            cornerRadius: 5,
-            callbacks: {
-              label: (ctx) =>
-                ` ${ctx.dataset.label}: ${formatMoney(Math.round(Number(ctx.raw) * 100), currency)}`,
-            },
-          },
-        },
-        scales: {
-          x: {
-            grid: { display: false },
-            border: { display: false },
-            ticks: { color: "#8a929d", font: { size: 10 } },
-          },
-          y: {
-            beginAtZero: true,
-            grid: { color: "rgba(120,130,140,.12)" },
-            border: { display: false },
-            ticks: {
-              color: "#8a929d",
-              font: { size: 10 },
-              callback: (value) => formatMoney(Math.round(Number(value) * 100), currency),
-            },
-          },
-        },
-      },
-    });
-    return () => chart.destroy();
-  }, [cashflow, currency]);
-  return (
-    <canvas
-      ref={canvas}
-      aria-label="Ingresos y gastos de los últimos seis meses"
-    />
-  );
+    useGrouping: "always",
+  } as unknown as Intl.NumberFormatOptions).format(minor / 100);
 }
 
 function Kpi({
@@ -392,215 +335,6 @@ function Kpi({
         {trend}
       </small>
     </article>
-  );
-}
-
-function DashboardView({
-  go,
-  summary,
-  error,
-}: {
-  go: (page: PageKey) => void;
-  summary: DashboardSummary | null;
-  error: string | null;
-}) {
-  const occupancy = summary?.properties.total
-    ? (summary.properties.rented / summary.properties.total) * 100
-    : 0;
-  const currency = summary?.finance.currency ?? "EUR";
-  const cashflowIncome = summary?.cashflow.reduce((total, month) => total + month.income_minor, 0) ?? 0;
-  const cashflowExpenses = summary?.cashflow.reduce((total, month) => total + month.expenses_minor, 0) ?? 0;
-  const cashflowNet = cashflowIncome - cashflowExpenses;
-  const netMargin = cashflowIncome > 0 ? (cashflowNet / cashflowIncome) * 100 : 0;
-  const rentedShare = summary?.properties.total ? (summary.properties.rented / summary.properties.total) * 100 : 0;
-  const availableShare = summary?.properties.total ? (summary.properties.available / summary.properties.total) * 100 : 0;
-  return (
-    <>
-      {error && <div className="dashboard-error"><AlertTriangle size={17} /> {error}</div>}
-      <section className="portfolio-hero">
-        <div>
-          <span>RESUMEN DE CARTERA</span>
-          <h2>Tu patrimonio, bajo control.</h2>
-          <p>
-            Cobros, gastos, contratos e incidencias actualizados desde tu cartera.
-          </p>
-        </div>
-        <div className="yield-stat">
-          <span>Resultado neto · 6 meses</span>
-          <strong>{summary ? formatMoney(cashflowNet, currency) : "—"}</strong>
-          <small>
-            <TrendingUp size={13} /> {summary ? `${netMargin.toLocaleString("es-ES", { maximumFractionDigits: 1 })}% de margen` : "Cargando datos"}
-          </small>
-        </div>
-      </section>
-      <section className="row g-3 mt-1">
-        <div className="col-6 col-xl-3">
-          <Kpi
-            icon={CircleDollarSign}
-            label="Ingresos registrados"
-            value={
-              summary
-                ? formatMoney(
-                    summary.finance.income_minor,
-                    summary.finance.currency,
-                  )
-                : "—"
-            }
-            trend="Datos de PostgreSQL"
-            tone="green"
-          />
-        </div>
-        <div className="col-6 col-xl-3">
-          <Kpi
-            icon={KeyRound}
-            label="Ocupación"
-            value={
-              summary
-                ? `${occupancy.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%`
-                : "—"
-            }
-            trend={
-              summary
-                ? `${summary.properties.rented} de ${summary.properties.total} unidades`
-                : "Cargando cartera"
-            }
-            tone="blue"
-          />
-        </div>
-        <div className="col-6 col-xl-3">
-          <Kpi
-            icon={ReceiptText}
-            label="Cobros pendientes"
-            value={
-              summary
-                ? formatMoney(
-                    summary.finance.receivable_minor,
-                    summary.finance.currency,
-                  )
-                : "—"
-            }
-            trend="Saldo pendiente y atrasado"
-            tone="amber"
-          />
-        </div>
-        <div className="col-6 col-xl-3">
-          <Kpi
-            icon={Wrench}
-            label="Tickets abiertos"
-            value={summary ? String(summary.open_tickets) : "—"}
-            trend={
-              summary
-                ? `${summary.properties.maintenance} propiedades en mantenimiento`
-                : "Cargando incidencias"
-            }
-            tone="red"
-          />
-        </div>
-      </section>
-      <section className="row g-3 mt-1">
-        <div className="col-12 col-xl-8">
-          <article className="content-card chart-card h-100">
-            <div className="section-head">
-              <div>
-                <span>FLUJO DE CAJA</span>
-                <h3>Ingresos y gastos</h3>
-              </div>
-              <span className="toolbar-caption">Últimos 6 meses</span>
-            </div>
-            <div className="chart-summary">
-              <span>
-                <i className="legend-green" />
-                Ingresos <b>{summary ? formatMoney(cashflowIncome, currency) : "—"}</b>
-              </span>
-              <span>
-                <i className="legend-gold" />
-                Gastos <b>{summary ? formatMoney(cashflowExpenses, currency) : "—"}</b>
-              </span>
-              <span className="ms-auto net-result">
-                Neto <b>{summary ? formatMoney(cashflowNet, currency) : "—"}</b>
-              </span>
-            </div>
-            <div className="chart-area">
-              <CashflowChart cashflow={summary?.cashflow ?? []} currency={currency} />
-            </div>
-          </article>
-        </div>
-        <div className="col-12 col-xl-4">
-          <article className="content-card h-100">
-            <div className="section-head">
-              <div>
-                <span>REQUIEREN ATENCIÓN</span>
-                <h3>Alertas recientes</h3>
-              </div>
-              <span className="toolbar-caption">Datos en tiempo real</span>
-            </div>
-            {summary === null ? <div className="dashboard-empty">{error ? <><AlertTriangle size={16} /> No fue posible cargar las alertas.</> : <><LoaderCircle className="spin" size={16} /> Cargando alertas…</>}</div> : summary.alerts.length === 0 ? <div className="dashboard-empty"><Check size={16} /> No hay alertas que requieran atención.</div> : summary.alerts.map((alert) => <button className="attention-row" key={alert.id} onClick={() => go(alert.target)}>
-              <span className={`attention-icon ${alert.severity === "danger" ? "red" : alert.severity === "warning" ? "amber" : "blue"}`}>
-                {alert.type === "overdue_payment" ? <AlertTriangle size={16} /> : alert.type === "lease_expiry" ? <Clock3 size={16} /> : <Wrench size={16} />}
-              </span>
-              <div><strong>{alert.title}</strong><small>{alert.detail}</small></div>
-              <b>{alert.amount_minor !== null ? formatMoney(alert.amount_minor, currency) : "Revisar"}</b>
-              <ChevronRight size={15} />
-            </button>)}
-          </article>
-        </div>
-      </section>
-      <section className="row g-3 mt-1">
-        <div className="col-12 col-xl-7">
-          <article className="content-card">
-            <div className="section-head">
-              <div>
-                <span>ÚLTIMOS MOVIMIENTOS</span>
-                <h3>Actividad reciente</h3>
-              </div>
-              <button className="link-button" onClick={() => go("pagos")}>
-                Ver movimientos
-              </button>
-            </div>
-            {summary === null ? <div className="dashboard-empty">{error ? <><AlertTriangle size={16} /> No fue posible cargar la actividad.</> : <><LoaderCircle className="spin" size={16} /> Cargando actividad…</>}</div> : summary.activity.length === 0 ? <div className="dashboard-empty"><ReceiptText size={16} /> Aún no hay movimientos ni incidencias registradas.</div> : summary.activity.map((activity) => <button className="activity-row" key={activity.id} onClick={() => go(activity.target)}>
-              <span className={`activity-icon ${activity.type === "income" ? "income" : activity.type === "expense" ? "expense" : "ticket"}`}>
-                {activity.type === "income" ? <TrendingUp size={16} /> : activity.type === "expense" ? <TrendingDown size={16} /> : <Wrench size={16} />}
-              </span>
-              <div><strong>{activity.title}</strong><small>{activity.detail}</small></div>
-              <span><b className={activity.type === "income" ? "income-amount" : activity.type === "expense" ? "expense-amount" : ""}>{activity.amount_minor === null ? "Abrir" : `${activity.type === "expense" ? "−" : "+"} ${formatMoney(activity.amount_minor, currency)}`}</b><small>{new Date(activity.occurred_at).toLocaleDateString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
-            </button>)}
-          </article>
-        </div>
-        <div className="col-12 col-xl-5">
-          <article className="content-card occupancy-card">
-            <div className="section-head">
-              <div>
-                <span>DISTRIBUCIÓN</span>
-                <h3>Estado de ocupación</h3>
-              </div>
-            </div>
-            <div className="occupancy-body">
-              <div className="donut" style={{ background: `conic-gradient(var(--green) 0 ${rentedShare}%, var(--gold) ${rentedShare}% ${rentedShare + availableShare}%, #a9b2ba ${rentedShare + availableShare}% 100%)` }}>
-                <strong>{summary?.properties.total ?? "—"}</strong>
-                <span>unidades</span>
-              </div>
-              <div className="occupancy-list">
-                <div>
-                  <i className="green" />
-                  <span>Alquiladas</span>
-                  <b>{summary?.properties.rented ?? "—"}</b>
-                </div>
-                <div>
-                  <i className="gold" />
-                  <span>Disponibles</span>
-                  <b>{summary?.properties.available ?? "—"}</b>
-                </div>
-                <div>
-                  <i className="slate" />
-                  <span>Mantenimiento</span>
-                  <b>{summary?.properties.maintenance ?? "—"}</b>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </section>
-    </>
   );
 }
 
@@ -707,7 +441,7 @@ function CalendarView({
   const canManage = user.role === "admin" || user.role === "owner";
   const today = calendarDateKey(new Date());
 
-  useEffect(() => { void onLoad(range); }, [onLoad, range]);
+  useEffect(() => { void onLoad(range).catch(() => undefined); }, [onLoad, range]);
 
   const eventsByDay = useMemo(() => (events ?? []).reduce<Record<string, ApiCalendarEvent[]>>((grouped, event) => {
     const key = calendarDateKey(event.starts_at);
@@ -750,7 +484,7 @@ function CalendarView({
                 return <button key={event.id} type="button" className="calendar-event-chip" style={{ "--event-color": event.color || meta.color } as React.CSSProperties} onClick={() => {
                   setSelected(event);
                   if (canManage && event.editable) onEdit(event);
-                }} title={event.title}><i />{event.title}</button>;
+                }} title={event.title} aria-label={event.title}><i /><span>{event.type === "rent_due" && event.property ? `Renta ${event.property.name}` : event.title}</span></button>;
               })}
               {dayEvents.length > 3 && <small>+{dayEvents.length - 3} más</small>}
             </div>
@@ -1604,17 +1338,21 @@ function PaymentsView({
   isTenant,
   onlineGateways,
   onCheckout,
+  onDownloadReceipt,
 }: {
   contracts: ApiContract[] | null;
   currency: string;
   isTenant: boolean;
   onlineGateways: Array<"stripe" | "mercado_pago">;
   onCheckout: (invoiceId: string, gateway: "stripe" | "mercado_pago") => Promise<CheckoutSession>;
+  onDownloadReceipt: (invoiceId: string, code: string) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
+  const [downloadingReceipt, setDownloadingReceipt] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState("");
   const rows = (contracts ?? []).flatMap((contract) =>
     contract.invoices.map((invoice) => ({ ...invoice, contract })),
   );
@@ -1632,7 +1370,7 @@ function PaymentsView({
     ({ pending: "Pendiente", overdue: "Atrasado", paid: "Pagado", cancelled: "Anulado" })[status] ?? status;
   const date = (value: string) => new Intl.DateTimeFormat("es-ES").format(new Date(`${value.slice(0, 10)}T00:00:00`));
   const collected = rows.reduce((sum, invoice) => sum + invoice.total_minor - invoice.balance_minor, 0);
-  const downloadReceipt = (invoice: (typeof rows)[number]) => {
+  const legacyClientReceipt = (invoice: (typeof rows)[number]) => {
     const escapePdf = (value: string) => value.replace(/([\\()])/g, "\\$1");
     const lines = [
       ["RECIBO DE RENTA", 20],
@@ -1675,6 +1413,17 @@ function PaymentsView({
     link.click();
     URL.revokeObjectURL(link.href);
   };
+  const downloadReceipt = async (invoice: (typeof rows)[number]) => {
+    setDownloadingReceipt(invoice.id);
+    setReceiptError("");
+    try {
+      await onDownloadReceipt(invoice.id, invoice.code);
+    } catch (caught) {
+      setReceiptError(caught instanceof Error ? caught.message : "No se pudo generar el recibo PDF.");
+    } finally {
+      setDownloadingReceipt(null);
+    }
+  };
   const startCheckout = async (invoiceId: string, gateway: "stripe" | "mercado_pago") => {
     setCheckingOut(`${invoiceId}:${gateway}`);
     setCheckoutError("");
@@ -1715,7 +1464,7 @@ function PaymentsView({
         </div>
       </section>
       <article className="content-card table-card">
-        {checkoutError && <div className="alert alert-danger m-3 mb-0" role="alert">{checkoutError}</div>}
+        {(checkoutError || receiptError) && <div className="alert alert-danger m-3 mb-0" role="alert">{checkoutError || receiptError}</div>}
         <div className="module-toolbar">
           <div className="module-tabs">
             {[
@@ -1765,7 +1514,7 @@ function PaymentsView({
                           {checkingOut === `${invoice.id}:${gateway}` ? <LoaderCircle className="spin" size={16} /> : <CircleDollarSign size={16} />}
                         </button>
                       ))}
-                      <button className="icon-action" onClick={() => downloadReceipt(invoice)} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}><Download size={16} /></button>
+                      <button className="icon-action" onClick={() => void downloadReceipt(invoice)} disabled={downloadingReceipt !== null} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}>{downloadingReceipt === invoice.id ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}</button>
                     </div>
                   </td>
                 </tr>
@@ -2166,15 +1915,34 @@ function buildSettingsDraft(settings: GlobalSettings): Record<string, string | b
     mercado_pago_public_key: settings.payments?.gateways?.mercado_pago?.public_key ?? "",
     mercado_pago_access_token: "",
     mercado_pago_webhook_secret: "",
+    email_smtp_host: settings.communication?.email?.host ?? "",
+    email_smtp_port: String(settings.communication?.email?.port ?? 587),
+    email_smtp_encryption: settings.communication?.email?.encryption ?? "tls",
+    email_smtp_username: settings.communication?.email?.username ?? "",
+    email_smtp_password: "",
+    email_from_address: settings.communication?.email?.from_address ?? "",
+    email_from_name: settings.communication?.email?.from_name ?? "",
+    whatsapp_phone_number_id: settings.communication?.whatsapp?.phone_number_id ?? "",
+    whatsapp_access_token: "",
+    whatsapp_api_version: settings.communication?.whatsapp?.api_version ?? "v21.0",
+    whatsapp_use_templates: settings.communication?.whatsapp?.use_templates ?? false,
+    whatsapp_due_template_name: settings.communication?.whatsapp?.due_template_name ?? "",
+    whatsapp_overdue_template_name: settings.communication?.whatsapp?.overdue_template_name ?? "",
+    whatsapp_template_language: settings.communication?.whatsapp?.template_language ?? "es",
+    whatsapp_template_parameters: settings.communication?.whatsapp?.template_parameters?.join(", ") ?? "inquilino, propiedad, importe, fecha_vencimiento, dias_atraso",
     notification_email: settings.notifications?.email_enabled ?? true,
     notification_whatsapp: settings.notifications?.whatsapp_enabled ?? false,
     notification_limit: String(settings.notifications?.monthly_limit ?? 500),
+    rent_overdue_reminder_days: String(settings.notifications?.rent_overdue_reminder_days ?? 3),
     overdue_notice_days: String(settings.notifications?.overdue_notice_days ?? 3),
     lease_expiry_enabled: settings.notifications?.lease_expiry_enabled ?? true,
     lease_expiry_notice_days: String(settings.notifications?.lease_expiry_notice_days ?? 30),
     rent_reminder_subject: settings.templates?.rent_reminder_subject ?? "Recordatorio de renta",
     rent_reminder_email: settings.templates?.rent_reminder_email ?? "Hola {{inquilino}}, tu renta de {{importe}} vence el {{fecha_vencimiento}}.",
     rent_reminder_whatsapp: settings.templates?.rent_reminder_whatsapp ?? "Hola {{inquilino}}, te recordamos que tu renta vence el {{fecha_vencimiento}}.",
+    rent_overdue_subject: settings.templates?.rent_overdue_subject ?? "Renta pendiente de pago",
+    rent_overdue_email: settings.templates?.rent_overdue_email ?? "Hola {{inquilino}}, tu renta de {{importe}} permanece pendiente desde el {{fecha_vencimiento}}.",
+    rent_overdue_whatsapp: settings.templates?.rent_overdue_whatsapp ?? "Hola {{inquilino}}, tienes una renta pendiente de {{importe}} desde el {{fecha_vencimiento}}.",
     lease_expiry_subject: settings.templates?.lease_expiry_subject ?? "Contrato próximo a vencer",
     lease_expiry_email: settings.templates?.lease_expiry_email ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}. Quedan {{dias_restantes}} días para gestionarlo.",
     lease_expiry_whatsapp: settings.templates?.lease_expiry_whatsapp ?? "Hola {{destinatario}}, el contrato de {{propiedad}} vence el {{fecha_vencimiento}}.",
@@ -2185,6 +1953,9 @@ function SettingsView({
   organization,
   settings,
   auditLogs,
+  notifications,
+  onRetryNotification,
+  onSendTestNotification,
   onSave,
   notify,
   isAdmin,
@@ -2199,6 +1970,9 @@ function SettingsView({
   organization: AuthUser["organization"];
   settings: GlobalSettings;
   auditLogs: ApiAuditLog[] | null;
+  notifications: ApiNotification[] | null;
+  onRetryNotification: (notificationId: string) => Promise<void>;
+  onSendTestNotification: (channel: "email" | "whatsapp") => Promise<void>;
   onSave: (payload: SettingsPayload) => Promise<void>;
   notify: (message: string) => void;
   isAdmin: boolean;
@@ -2216,6 +1990,8 @@ function SettingsView({
   const [settingsDraft, setSettingsDraft] = useState(() => buildSettingsDraft(settings));
   const logoInput = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
+  const [retryingNotificationId, setRetryingNotificationId] = useState<string | null>(null);
+  const [testingChannel, setTestingChannel] = useState<"email" | "whatsapp" | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState("settings-general");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -2224,13 +2000,14 @@ function SettingsView({
   const [accessForm, setAccessForm] = useState<"invitation" | "api_key" | null>(null);
   const listedApiKeys = apiKeys ?? [];
   const activeApiKeys = listedApiKeys.filter((key) => !key.revoked_at);
+  const channelStatuses = settings.notifications?.channel_status;
   useEffect(() => {
     setAccent(settings.appearance?.accent ?? "#3874ff");
     setLogoDataUrl(settings.appearance?.logo_data_url ?? null);
     setTheme(settings.appearance?.theme ?? "light");
   }, [settings.appearance?.accent, settings.appearance?.logo_data_url, settings.appearance?.theme]);
   useEffect(() => setSettingsDraft(buildSettingsDraft(settings)), [settings]);
-  useEffect(() => { if (isAdmin && invitations === null) void onLoadInvitations(); }, [isAdmin, invitations, onLoadInvitations]);
+  useEffect(() => { if (isAdmin && invitations === null) void onLoadInvitations().catch(() => undefined); }, [isAdmin, invitations, onLoadInvitations]);
   const setDraftValue = (field: string, value: string | boolean) => {
     setSettingsDraft((current) => ({ ...current, [field]: value }));
   };
@@ -2245,6 +2022,28 @@ function SettingsView({
   const openSection = (section: string) => {
     setActiveSection(section);
     document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const retryFailedNotification = async (notificationId: string) => {
+    setRetryingNotificationId(notificationId);
+    try {
+      await onRetryNotification(notificationId);
+      notify("Aviso puesto nuevamente en cola.");
+    } catch {
+      notify("No se pudo reintentar el aviso.");
+    } finally {
+      setRetryingNotificationId(null);
+    }
+  };
+  const sendChannelTest = async (channel: "email" | "whatsapp") => {
+    setTestingChannel(channel);
+    try {
+      await onSendTestNotification(channel);
+      notify(`Prueba de ${channel === "email" ? "email" : "WhatsApp"} enviada a tu perfil.`);
+    } catch (caught) {
+      notify(caught instanceof Error ? caught.message : "No se pudo enviar la prueba.");
+    } finally {
+      setTestingChannel(null);
+    }
   };
   const createApiCredential = async (payload: { name: string; scope: "read" | "read_write" }) => {
     try {
@@ -2286,6 +2085,27 @@ function SettingsView({
             contract_format: String(settingsDraft.contract_format) as "professional" | "compact",
             footer_text: String(settingsDraft.contract_footer) || undefined,
           },
+          communication: {
+            email: {
+              host: String(settingsDraft.email_smtp_host).trim() || undefined,
+              port: Number(settingsDraft.email_smtp_port),
+              encryption: String(settingsDraft.email_smtp_encryption) as "tls" | "ssl" | "none",
+              username: String(settingsDraft.email_smtp_username).trim() || undefined,
+              password: String(settingsDraft.email_smtp_password).trim() || undefined,
+              from_address: String(settingsDraft.email_from_address).trim() || undefined,
+              from_name: String(settingsDraft.email_from_name).trim() || undefined,
+            },
+            whatsapp: {
+              phone_number_id: String(settingsDraft.whatsapp_phone_number_id).trim() || undefined,
+              access_token: String(settingsDraft.whatsapp_access_token).trim() || undefined,
+              api_version: String(settingsDraft.whatsapp_api_version).trim() || undefined,
+              use_templates: settingsDraft.whatsapp_use_templates === true,
+              due_template_name: String(settingsDraft.whatsapp_due_template_name).trim() || undefined,
+              overdue_template_name: String(settingsDraft.whatsapp_overdue_template_name).trim() || undefined,
+              template_language: String(settingsDraft.whatsapp_template_language).trim() || undefined,
+              template_parameters: String(settingsDraft.whatsapp_template_parameters).split(",").map((value) => value.trim()).filter(Boolean) as Array<"inquilino" | "propiedad" | "importe" | "fecha_vencimiento" | "dias_atraso">,
+            },
+          },
           payments: {
             methods: paymentMethods,
             automatic_payments: settingsDraft.automatic_payments === true,
@@ -2309,6 +2129,7 @@ function SettingsView({
             email_enabled: settingsDraft.notification_email === true,
             whatsapp_enabled: settingsDraft.notification_whatsapp === true,
             monthly_limit: Number(settingsDraft.notification_limit),
+            rent_overdue_reminder_days: Number(settingsDraft.rent_overdue_reminder_days),
             overdue_notice_days: Number(settingsDraft.overdue_notice_days),
             lease_expiry_enabled: settingsDraft.lease_expiry_enabled === true,
             lease_expiry_notice_days: Number(settingsDraft.lease_expiry_notice_days),
@@ -2317,6 +2138,9 @@ function SettingsView({
             rent_reminder_subject: String(settingsDraft.rent_reminder_subject),
             rent_reminder_email: String(settingsDraft.rent_reminder_email),
             rent_reminder_whatsapp: String(settingsDraft.rent_reminder_whatsapp),
+            rent_overdue_subject: String(settingsDraft.rent_overdue_subject),
+            rent_overdue_email: String(settingsDraft.rent_overdue_email),
+            rent_overdue_whatsapp: String(settingsDraft.rent_overdue_whatsapp),
             lease_expiry_subject: String(settingsDraft.lease_expiry_subject),
             lease_expiry_email: String(settingsDraft.lease_expiry_email),
             lease_expiry_whatsapp: String(settingsDraft.lease_expiry_whatsapp),
@@ -2342,7 +2166,9 @@ function SettingsView({
         <button type="button" className={activeSection === "settings-appearance" ? "active" : ""} onClick={() => openSection("settings-appearance")}>Marca y apariencia</button>
         <button type="button" className={activeSection === "settings-tax" ? "active" : ""} onClick={() => openSection("settings-tax")}>Fiscalidad</button>
         <button type="button" className={activeSection === "settings-payments" ? "active" : ""} onClick={() => openSection("settings-payments")}>Pagos</button>
+        <button type="button" className={activeSection === "settings-communication" ? "active" : ""} onClick={() => openSection("settings-communication")}>Canales de envío</button>
         <button type="button" className={activeSection === "settings-notifications" ? "active" : ""} onClick={() => openSection("settings-notifications")}>Notificaciones</button>
+        <button type="button" className={activeSection === "settings-automation" ? "active" : ""} onClick={() => openSection("settings-automation")}>Automatizaciones</button>
         <button type="button" className={activeSection === "settings-templates" ? "active" : ""} onClick={() => openSection("settings-templates")}>Plantillas</button>
         <button type="button" className={activeSection === "settings-security" ? "active" : ""} onClick={() => openSection("settings-security")}>Seguridad y auditoría</button>
       </aside>
@@ -2546,16 +2372,97 @@ function SettingsView({
             </div>
           </div>
         </article>
+        <article className="settings-section" id="settings-communication">
+          <div className="settings-heading"><div><h3>Canales de envío</h3><p>Configura credenciales propias por organización. Los secretos se cifran y no vuelven a mostrarse.</p></div></div>
+          <div className="settings-choice-grid">
+            <fieldset>
+              <legend>Servidor SMTP</legend>
+              <div className="row g-3">
+                <div className="col-md-8"><label className="form-label">Servidor</label><input className="form-control" name="email_smtp_host" value={String(settingsDraft.email_smtp_host)} onChange={(event) => setDraftValue("email_smtp_host", event.target.value)} placeholder="smtp.tudominio.com" /></div>
+                <div className="col-md-4"><label className="form-label">Puerto</label><input className="form-control" name="email_smtp_port" type="number" min="1" max="65535" value={String(settingsDraft.email_smtp_port)} onChange={(event) => setDraftValue("email_smtp_port", event.target.value)} /></div>
+                <div className="col-md-6"><label className="form-label">Seguridad</label><select className="form-select" name="email_smtp_encryption" value={String(settingsDraft.email_smtp_encryption)} onChange={(event) => setDraftValue("email_smtp_encryption", event.target.value)}><option value="tls">TLS</option><option value="ssl">SSL</option><option value="none">Sin cifrado</option></select></div>
+                <div className="col-md-6"><label className="form-label">Usuario SMTP</label><input className="form-control" name="email_smtp_username" value={String(settingsDraft.email_smtp_username)} onChange={(event) => setDraftValue("email_smtp_username", event.target.value)} autoComplete="off" /></div>
+                <div className="col-12"><label className="form-label">Contraseña SMTP</label><input className="form-control" name="email_smtp_password" type="password" value={String(settingsDraft.email_smtp_password)} onChange={(event) => setDraftValue("email_smtp_password", event.target.value)} autoComplete="new-password" placeholder={settings.communication?.email?.password_configured ? "Configurada · escribe una nueva para reemplazarla" : "Contraseña o clave de aplicación"} /></div>
+                <div className="col-md-7"><label className="form-label">Email remitente</label><input className="form-control" name="email_from_address" type="email" value={String(settingsDraft.email_from_address)} onChange={(event) => setDraftValue("email_from_address", event.target.value)} placeholder="avisos@tudominio.com" /></div>
+                <div className="col-md-5"><label className="form-label">Nombre remitente</label><input className="form-control" name="email_from_name" value={String(settingsDraft.email_from_name)} onChange={(event) => setDraftValue("email_from_name", event.target.value)} placeholder={organization.name} /></div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>WhatsApp Cloud API</legend>
+              <div className="row g-3">
+                <div className="col-12"><label className="form-label">Phone Number ID</label><input className="form-control" name="whatsapp_phone_number_id" value={String(settingsDraft.whatsapp_phone_number_id)} onChange={(event) => setDraftValue("whatsapp_phone_number_id", event.target.value)} autoComplete="off" placeholder="Identificador del número en Meta" /></div>
+                <div className="col-md-5"><label className="form-label">Versión API</label><input className="form-control" name="whatsapp_api_version" value={String(settingsDraft.whatsapp_api_version)} onChange={(event) => setDraftValue("whatsapp_api_version", event.target.value)} placeholder="v21.0" /></div>
+                <div className="col-12"><label className="form-label">Access token</label><input className="form-control" name="whatsapp_access_token" type="password" value={String(settingsDraft.whatsapp_access_token)} onChange={(event) => setDraftValue("whatsapp_access_token", event.target.value)} autoComplete="new-password" placeholder={settings.communication?.whatsapp?.access_token_configured ? "Configurado · escribe uno nuevo para reemplazarlo" : "Token permanente de Meta"} /></div>
+                <div className="col-12 settings-check"><label><input name="whatsapp_use_templates" type="checkbox" checked={settingsDraft.whatsapp_use_templates === true} onChange={(event) => setDraftValue("whatsapp_use_templates", event.target.checked)} /> Usar plantillas aprobadas de Meta para recordatorios automáticos</label></div>
+                {settingsDraft.whatsapp_use_templates === true && <>
+                  <div className="col-md-6"><label className="form-label">Plantilla: renta próxima</label><input className="form-control" name="whatsapp_due_template_name" value={String(settingsDraft.whatsapp_due_template_name)} onChange={(event) => setDraftValue("whatsapp_due_template_name", event.target.value)} placeholder="rent_due_reminder" /></div>
+                  <div className="col-md-6"><label className="form-label">Plantilla: renta vencida</label><input className="form-control" name="whatsapp_overdue_template_name" value={String(settingsDraft.whatsapp_overdue_template_name)} onChange={(event) => setDraftValue("whatsapp_overdue_template_name", event.target.value)} placeholder="rent_overdue_reminder" /></div>
+                  <div className="col-md-4"><label className="form-label">Idioma de plantilla</label><input className="form-control" name="whatsapp_template_language" value={String(settingsDraft.whatsapp_template_language)} onChange={(event) => setDraftValue("whatsapp_template_language", event.target.value)} placeholder="es" /></div>
+                  <div className="col-md-8"><label className="form-label">Parámetros en orden</label><input className="form-control" name="whatsapp_template_parameters" value={String(settingsDraft.whatsapp_template_parameters)} onChange={(event) => setDraftValue("whatsapp_template_parameters", event.target.value)} placeholder="inquilino, propiedad, importe, fecha_vencimiento, dias_atraso" /></div>
+                </>}
+                <div className="col-12"><small className="settings-help">Crea y aprueba las plantillas de WhatsApp en Meta antes de enviar recordatorios fuera de la ventana de conversación.</small></div>
+              </div>
+            </fieldset>
+          </div>
+        </article>
         <article className="settings-section" id="settings-notifications">
           <div className="settings-heading"><div><h3>Notificaciones</h3><p>Controla los canales de comunicación y sus límites.</p></div></div>
+          <div className="settings-channel-grid" aria-label="Estado de los canales de notificación">
+            {(["email", "whatsapp"] as const).map((channel) => {
+              const status = channelStatuses?.[channel];
+              const ready = status?.ready === true;
+              return <div className={`settings-channel-status ${ready ? "ready" : "needs-setup"}`} key={channel}>
+                <span>{ready ? <Check size={15} /> : <AlertTriangle size={15} />}</span>
+                <div><strong>{channel === "email" ? "Email" : "WhatsApp"}</strong><small>{status?.message ?? "Comprobando la configuración del canal…"}</small>{ready && <button type="button" className="notification-test" disabled={testingChannel !== null} onClick={() => void sendChannelTest(channel)}>{testingChannel === channel ? <LoaderCircle className="spin" size={12} /> : <MessageSquareText size={12} />} Enviar prueba</button>}</div>
+              </div>;
+            })}
+          </div>
           <div className="row g-3 align-items-end">
             <div className="col-md-3 settings-check"><label><input name="notification_email" type="checkbox" checked={settingsDraft.notification_email === true} onChange={(event) => setDraftValue("notification_email", event.target.checked)} /> Email</label></div>
             <div className="col-md-3 settings-check"><label><input name="notification_whatsapp" type="checkbox" checked={settingsDraft.notification_whatsapp === true} onChange={(event) => setDraftValue("notification_whatsapp", event.target.checked)} /> WhatsApp</label></div>
             <div className="col-md-3"><label className="form-label">Límite mensual</label><input className="form-control" name="notification_limit" type="number" min="0" max="1000000" value={String(settingsDraft.notification_limit)} onChange={(event) => setDraftValue("notification_limit", event.target.value)} /></div>
             <div className="col-md-3"><label className="form-label">Renta: avisar antes</label><div className="input-group"><input className="form-control" name="overdue_notice_days" type="number" min="0" max="90" value={String(settingsDraft.overdue_notice_days)} onChange={(event) => setDraftValue("overdue_notice_days", event.target.value)} /><span className="input-group-text">días</span></div></div>
+            <div className="col-md-3"><label className="form-label">Renta: avisar después</label><div className="input-group"><input className="form-control" name="rent_overdue_reminder_days" type="number" min="1" max="90" value={String(settingsDraft.rent_overdue_reminder_days)} onChange={(event) => setDraftValue("rent_overdue_reminder_days", event.target.value)} /><span className="input-group-text">días</span></div></div>
             <div className="col-md-6 settings-check"><label><input name="lease_expiry_enabled" type="checkbox" checked={settingsDraft.lease_expiry_enabled === true} onChange={(event) => setDraftValue("lease_expiry_enabled", event.target.checked)} /> Avisar vencimiento de contrato al propietario y al inquilino</label></div>
             <div className="col-md-3"><label className="form-label">Contrato: avisar antes</label><div className="input-group"><input className="form-control" name="lease_expiry_notice_days" type="number" min="0" max="365" value={String(settingsDraft.lease_expiry_notice_days)} onChange={(event) => setDraftValue("lease_expiry_notice_days", event.target.value)} /><span className="input-group-text">días</span></div></div>
           </div>
+          <div className="audit-log-head"><strong>Historial de envíos</strong><small>Últimos recordatorios y avisos programados por el sistema.</small></div>
+          <div className="audit-log-list">
+            {notifications === null ? (
+              <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando historial…</div>
+            ) : notifications.length === 0 ? (
+              <div className="audit-log-empty"><Bell size={16} /> Aún no hay recordatorios registrados.</div>
+            ) : notifications.slice(0, 12).map((notification) => {
+              const isOverdue = notification.payload?.reminder_stage === "overdue" || notification.payload?.event === "rent_overdue_reminder";
+              const label = isOverdue ? "Renta vencida" : notification.payload?.event === "rent_due_reminder" ? "Recordatorio de renta" : notification.payload?.event === "lease_expiry_reminder" ? "Vencimiento de contrato" : "Comunicación automática";
+              const delivery = notification.status === "sent" ? "Enviado" : notification.status === "failed" ? "Requiere atención" : notification.channel === "whatsapp" ? "En espera de WhatsApp" : "En cola";
+              const timestamp = notification.sent_at ?? notification.failed_at ?? notification.scheduled_at ?? notification.created_at;
+              return <div className="audit-log-row" key={notification.id}>
+                <span><Bell size={15} /></span>
+                <div><strong>{label} · {notification.user.name}</strong><small>{notification.channel === "whatsapp" ? "WhatsApp" : "Email"} · {new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date(timestamp))}</small></div>
+                <div className="audit-log-meta"><code>{delivery}</code>{notification.provider_reference && <small>Confirmado</small>}{notification.status === "failed" && <button type="button" className="notification-retry" disabled={retryingNotificationId !== null} onClick={() => void retryFailedNotification(notification.id)}>{retryingNotificationId === notification.id ? <LoaderCircle className="spin" size={12} /> : <RefreshCw size={12} />} Reintentar</button>}</div>
+              </div>;
+            })}
+          </div>
+        </article>
+        <article className="settings-section" id="settings-automation">
+          <div className="settings-heading"><div><h3>Automatizaciones</h3><p>Supervisa los procesos programados. Esta pantalla no ejecuta cobros ni envíos manualmente.</p></div></div>
+          <div className="automation-status-grid">
+            {([
+              ["rent_processing", "Procesamiento de rentas", "Genera recibos, actualiza atrasos y prepara avisos."],
+              ["notification_dispatch", "Entrega de notificaciones", "Procesa los recordatorios que están en cola."],
+            ] as const).map(([task, title, description]) => {
+              const run = settings.automation?.[task];
+              const completed = run?.status === "completed";
+              const date = run?.finished_at ?? run?.started_at;
+              return <div className={`automation-status ${completed ? "completed" : run?.status === "failed" ? "failed" : "pending"}`} key={task}>
+                <span>{completed ? <Check size={16} /> : run?.status === "failed" ? <AlertTriangle size={16} /> : <Clock3 size={16} />}</span>
+                <div><strong>{title}</strong><p>{description}</p><small>{date ? `Última ejecución: ${new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" }).format(new Date(date))}` : "Aún no hay una ejecución registrada."}</small></div>
+                <code>{completed ? "Correcta" : run?.status === "failed" ? "Revisar" : "Pendiente"}</code>
+              </div>;
+            })}
+          </div>
+          <div className="settings-help automation-help"><Activity size={13} /> La generación de rentas se programa diariamente y los avisos se procesan cada cinco minutos cuando el programador del servidor está activo.</div>
         </article>
         <article className="settings-section" id="settings-templates">
           <div className="settings-heading"><div><h3>Plantillas de comunicación</h3><p>Personaliza los mensajes de renta y vencimiento de contrato.</p></div></div>
@@ -2563,11 +2470,15 @@ function SettingsView({
             <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="rent_reminder_subject" maxLength={160} value={String(settingsDraft.rent_reminder_subject)} onChange={(event) => setDraftValue("rent_reminder_subject", event.target.value)} /></div>
             <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="rent_reminder_email" maxLength={4000} value={String(settingsDraft.rent_reminder_email)} onChange={(event) => setDraftValue("rent_reminder_email", event.target.value)} /></div>
             <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="rent_reminder_whatsapp" maxLength={1600} value={String(settingsDraft.rent_reminder_whatsapp)} onChange={(event) => setDraftValue("rent_reminder_whatsapp", event.target.value)} /></div>
+            <div className="col-12"><hr /><strong className="settings-template-title">Renta vencida</strong></div>
+            <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="rent_overdue_subject" maxLength={160} value={String(settingsDraft.rent_overdue_subject)} onChange={(event) => setDraftValue("rent_overdue_subject", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="rent_overdue_email" maxLength={4000} value={String(settingsDraft.rent_overdue_email)} onChange={(event) => setDraftValue("rent_overdue_email", event.target.value)} /></div>
+            <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="rent_overdue_whatsapp" maxLength={1600} value={String(settingsDraft.rent_overdue_whatsapp)} onChange={(event) => setDraftValue("rent_overdue_whatsapp", event.target.value)} /></div>
             <div className="col-12"><hr /><strong className="settings-template-title">Vencimiento de contrato</strong></div>
             <div className="col-12"><label className="form-label">Asunto del email</label><input className="form-control" name="lease_expiry_subject" maxLength={160} value={String(settingsDraft.lease_expiry_subject)} onChange={(event) => setDraftValue("lease_expiry_subject", event.target.value)} /></div>
             <div className="col-md-6"><label className="form-label">Mensaje de email</label><textarea className="form-control settings-template" name="lease_expiry_email" maxLength={4000} value={String(settingsDraft.lease_expiry_email)} onChange={(event) => setDraftValue("lease_expiry_email", event.target.value)} /></div>
             <div className="col-md-6"><label className="form-label">Mensaje de WhatsApp</label><textarea className="form-control settings-template" name="lease_expiry_whatsapp" maxLength={1600} value={String(settingsDraft.lease_expiry_whatsapp)} onChange={(event) => setDraftValue("lease_expiry_whatsapp", event.target.value)} /></div>
-            <div className="col-12"><small className="settings-help">Variables disponibles: {"{{destinatario}}"}, {"{{inquilino}}"}, {"{{importe}}"}, {"{{propiedad}}"}, {"{{fecha_vencimiento}}"} y {"{{dias_restantes}}"}.</small></div>
+            <div className="col-12"><small className="settings-help">Variables disponibles: {"{{destinatario}}"}, {"{{inquilino}}"}, {"{{importe}}"}, {"{{propiedad}}"}, {"{{fecha_vencimiento}}"}, {"{{dias_restantes}}"} y {"{{dias_atraso}}"}.</small></div>
           </div>
         </article>
         <article className="settings-section" id="settings-security">
@@ -2656,6 +2567,7 @@ export default function RentalDashboard({
   onActivateRenewal,
   onGenerateContractRents,
   onDownloadContract,
+  onDownloadReceipt,
   onUploadDocument,
   onDeleteDocument,
   onDownloadDocument,
@@ -2689,6 +2601,8 @@ export default function RentalDashboard({
   onRevokeApiKey,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
+  onRetryNotification,
+  onSendTestNotification,
   onExportFinancialReport,
   onLogout,
 }: RentalDashboardProps) {
@@ -2744,8 +2658,8 @@ export default function RentalDashboard({
       ? {
           ...pageTitles.panel,
           eyebrow: user.role === "tenant" ? "Mi alquiler" : pageTitles.panel.eyebrow,
-          title: `Buenos días, ${user.name.split(" ")[0]}`,
-          description: user.role === "tenant" ? "Consulta tu contrato, pagos y solicitudes." : pageTitles.panel.description,
+          title: user.role === "tenant" ? `Hola, ${user.name.split(" ")[0]}` : pageTitles.panel.title,
+          description: user.role === "tenant" ? "Consulta tu contrato, pagos y solicitudes." : todayLabel(),
         }
       : pageTitles[page];
   const results = useMemo(
@@ -2971,7 +2885,7 @@ export default function RentalDashboard({
           <span>{corporateLogo ? <img src={corporateLogo} alt="Logo de empresa" /> : "R"}</span>
           <div>
             <strong>Rentora</strong>
-            <small>GESTIÓN PATRIMONIAL</small>
+            <small>Gestión patrimonial</small>
           </div>
           <button
             className="mobile-close"
@@ -2981,7 +2895,6 @@ export default function RentalDashboard({
           </button>
         </div>
         <nav className="app-nav" aria-label="Navegación principal">
-          <span className="nav-label">GESTIÓN</span>
           {visibleNavigation.map(({ key, label, icon: Icon }) => (
             <button
               className={page === key ? "active" : ""}
@@ -3005,14 +2918,7 @@ export default function RentalDashboard({
             onClick={() => user.role === "tenant" ? setTenantProfileOpen(true) : setAccountProfileOpen(true)}
             title="Gestionar perfil"
           >
-            <span>
-              {user.name
-                .split(" ")
-                .map((part) => part[0])
-                .slice(0, 2)
-                .join("")
-                .toUpperCase()}
-            </span>
+            <ProfileAvatar name={user.name} avatarDataUrl={user.avatar_data_url} />
             <div>
               <strong>{user.name}</strong>
               <small>
@@ -3025,7 +2931,10 @@ export default function RentalDashboard({
             </div>
             <ChevronRight size={15} />
           </button>
-          <button className="sidebar-signout" onClick={onLogout}>Cerrar sesión</button>
+          <button className="sidebar-signout" onClick={onLogout} title="Cerrar sesión">
+            <LogOut size={16} />
+            <span>Cerrar sesión</span>
+          </button>
         </div>
       </aside>
       {sidebarOpen && (
@@ -3042,7 +2951,7 @@ export default function RentalDashboard({
             <Menu size={21} />
           </button>
           <div className="page-heading">
-            <span>{meta.eyebrow}</span>
+            {meta.eyebrow && <span>{meta.eyebrow}</span>}
             <h1>{meta.title}</h1>
             <p>{meta.description}</p>
           </div>
@@ -3142,7 +3051,7 @@ export default function RentalDashboard({
         </header>
         <div className="mobile-pagebar">
           <div>
-            <span>{meta.eyebrow}</span>
+            {meta.eyebrow && <span>{meta.eyebrow}</span>}
             <h1>{meta.title}</h1>
           </div>
           {page !== "documentos" && page !== "configuracion" && !(user.role === "tenant" && !["tickets"].includes(page)) && <button
@@ -3170,7 +3079,7 @@ export default function RentalDashboard({
         <div className="page-content">
           {page === "panel" && (user.role === "tenant"
             ? <TenantPortalView user={user} contracts={liveContracts} documents={liveDocuments} tickets={liveTickets} currency={user.organization.currency} go={go} onDownloadContract={onDownloadContract} onEditProfile={() => setTenantProfileOpen(true)} />
-            : <DashboardView go={go} summary={summary} error={dashboardError} />)}
+            : <PortfolioDashboard go={go} summary={summary} error={dashboardError} properties={liveProperties} contracts={liveContracts} dark={dark} />)}
           {page === "propiedades" && (
             <PropertiesView
               data={liveProperties}
@@ -3219,6 +3128,7 @@ export default function RentalDashboard({
                 isTenant={user.role === "tenant"}
                 onlineGateways={(["stripe", "mercado_pago"] as const).filter((gateway) => globalSettings.payments?.gateways?.[gateway]?.enabled)}
                 onCheckout={onCreatePaymentCheckout}
+                onDownloadReceipt={onDownloadReceipt}
               />
               {user.role !== "tenant" && <ExpensesView data={liveExpenses} currency={user.organization.currency} onEdit={setExpenseEditor} onDelete={removeExpense} />}
             </>
@@ -3229,7 +3139,7 @@ export default function RentalDashboard({
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
           {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
-          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} />}
+          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} />}
         </div>
       </main>
 

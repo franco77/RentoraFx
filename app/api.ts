@@ -28,6 +28,29 @@ export type SettingsPayload = {
       theme?: "light" | "dark" | "system";
     };
     documents?: { contract_format: "professional" | "compact"; footer_text?: string };
+    communication?: {
+      email?: {
+        host?: string | null;
+        port?: number;
+        encryption?: "tls" | "ssl" | "none";
+        username?: string | null;
+        password?: string;
+        from_address?: string | null;
+        from_name?: string | null;
+        password_configured?: boolean;
+      };
+      whatsapp?: {
+        phone_number_id?: string | null;
+        access_token?: string;
+        api_version?: string;
+        access_token_configured?: boolean;
+        use_templates?: boolean;
+        due_template_name?: string | null;
+        overdue_template_name?: string | null;
+        template_language?: string;
+        template_parameters?: Array<"inquilino" | "propiedad" | "importe" | "fecha_vencimiento" | "dias_atraso">;
+      };
+    };
     payments?: {
       methods: Array<"bank_transfer" | "card" | "direct_debit" | "cash">;
       automatic_payments: boolean;
@@ -54,20 +77,38 @@ export type SettingsPayload = {
     notifications?: {
       email_enabled: boolean;
       whatsapp_enabled: boolean;
+      channel_status?: {
+        email: { ready: boolean; message: string };
+        whatsapp: { ready: boolean; message: string };
+      };
       monthly_limit: number;
+      rent_overdue_reminder_days: number;
       overdue_notice_days: number;
       lease_expiry_enabled: boolean;
       lease_expiry_notice_days: number;
+    };
+    automation?: {
+      rent_processing: AutomationRunStatus | null;
+      notification_dispatch: AutomationRunStatus | null;
     };
     templates?: {
       rent_reminder_subject: string;
       rent_reminder_email: string;
       rent_reminder_whatsapp: string;
+      rent_overdue_subject: string;
+      rent_overdue_email: string;
+      rent_overdue_whatsapp: string;
       lease_expiry_subject: string;
       lease_expiry_email: string;
       lease_expiry_whatsapp: string;
     };
   };
+};
+
+export type AutomationRunStatus = {
+  status: "completed" | "failed";
+  started_at: string;
+  finished_at?: string | null;
 };
 
 export type GlobalSettings = NonNullable<SettingsPayload["settings"]>;
@@ -116,9 +157,11 @@ export type ApiNotification = {
   status: "queued" | "sent" | "failed";
   payload: {
     event?: string;
+    reminder_stage?: "due" | "overdue";
     subject?: string;
     body?: string;
     due_at?: string;
+    days_offset?: number;
     property_code?: string;
     amount_minor?: number;
     currency?: string;
@@ -126,6 +169,7 @@ export type ApiNotification = {
   scheduled_at?: string | null;
   sent_at?: string | null;
   failed_at?: string | null;
+  provider_reference?: string | null;
   read_at?: string | null;
   created_at: string;
   user: { id: string; name: string; email: string; role: AuthUser["role"] };
@@ -185,6 +229,7 @@ export type AuthUser = {
   email: string;
   role: "admin" | "owner" | "tenant";
   phone?: string | null;
+  avatar_data_url?: string | null;
   tenant_profile?: {
     preferred_channel?: "email" | "whatsapp" | "phone" | null;
     emergency_contact?: { name?: string; phone?: string } | null;
@@ -195,6 +240,7 @@ export type AuthUser = {
 export type TenantSelfProfilePayload = {
   name: string;
   phone?: string;
+  avatar_data_url?: string | null;
   preferred_channel: "email" | "whatsapp" | "phone";
   emergency_contact?: { name?: string; phone?: string } | null;
 };
@@ -203,6 +249,7 @@ export type AccountProfilePayload = {
   name: string;
   email: string;
   phone?: string;
+  avatar_data_url?: string | null;
 };
 
 export type AuthSession = {
@@ -562,6 +609,8 @@ export class ApiError extends Error {
   }
 }
 
+const AUTH_FAILURE_EVENT = "rentora:unauthenticated";
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -577,8 +626,13 @@ async function request<T>(
     },
   });
 
-  const body = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new ApiError(response.status, body ?? {});
+  const body = response.status === 204 ? null : await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(AUTH_FAILURE_EVENT));
+    }
+    throw new ApiError(response.status, body ?? {});
+  }
   return body as T;
 }
 
@@ -744,6 +798,28 @@ export function markAllNotificationsRead(
   return request<{ data: { updated: number } }>(
     "/notifications/mark-all-read",
     { method: "POST" },
+    token,
+  );
+}
+
+export function retryNotification(
+  token: string,
+  notificationId: string,
+): Promise<{ data: ApiNotification }> {
+  return request<{ data: ApiNotification }>(
+    `/notifications/${notificationId}/retry`,
+    { method: "POST" },
+    token,
+  );
+}
+
+export function sendTestNotification(
+  token: string,
+  channel: "email" | "whatsapp",
+): Promise<{ data: ApiNotification }> {
+  return request<{ data: ApiNotification }>(
+    "/notifications/test",
+    { method: "POST", body: JSON.stringify({ channel }) },
     token,
   );
 }
@@ -1002,6 +1078,27 @@ export async function downloadContractPdf(
   const link = window.document.createElement("a");
   link.href = url;
   link.download = `contrato-${code.toLowerCase()}.pdf`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadReceiptPdf(
+  token: string,
+  invoiceId: string,
+  code: string,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/invoices/${invoiceId}/receipt.pdf`, {
+    headers: { Accept: "application/pdf", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, body);
+  }
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = `recibo-${code.toLowerCase()}.pdf`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
