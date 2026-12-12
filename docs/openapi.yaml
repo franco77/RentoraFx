@@ -128,11 +128,11 @@ paths:
     delete: { tags: [Proveedores], security: [{ bearerAuth: [] }], summary: Elimina un proveedor, responses: { '204': { description: Eliminado } } }
   /tickets:
     get: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Lista tickets visibles, responses: { '200': { $ref: '#/components/responses/Paginated' } } }
-    post: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Crea ticket de mantenimiento, queja, sugerencia o consulta, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
+    post: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: 'Crea ticket de mantenimiento, queja, sugerencia o consulta', requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketInput' } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
   /tickets/{ticketId}:
     parameters: [{ $ref: '#/components/parameters/TicketId' }]
-    get: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Consulta ticket, mensajes y evidencias, responses: { '200': { $ref: '#/components/responses/Data' } } }
-    patch: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Actualiza estado, proveedor y coste de un ticket, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketUpdateInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    get: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: 'Consulta ticket, mensajes y evidencias', responses: { '200': { $ref: '#/components/responses/Data' } } }
+    patch: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: 'Actualiza estado, proveedor y coste de un ticket', requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketUpdateInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
   /tickets/{ticketId}/messages:
     post: { tags: [Mantenimiento], security: [{ bearerAuth: [] }], summary: Añade mensaje o nota interna, parameters: [{ $ref: '#/components/parameters/TicketId' }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 5000 }, internal: { type: boolean } } } } } }, responses: { '201': { $ref: '#/components/responses/Data' } } }
   /calendar-events:
@@ -162,10 +162,10 @@ paths:
         - { name: supplier_id, in: query, schema: { type: string, format: uuid } }
       responses: { '200': { description: CSV financiero, content: { text/csv: { schema: { type: string, format: binary } } } } }
   /dashboard:
-    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Devuelve KPIs, alertas y actividad reciente reales, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: 'Devuelve KPIs, alertas y actividad reciente reales', responses: { '200': { $ref: '#/components/responses/Data' } } }
   /settings:
     get: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Consulta configuración global, responses: { '200': { $ref: '#/components/responses/Data' } } }
-    put: { tags: [Administración], security: [{ bearerAuth: [] }], summary: Actualiza organización, apariencia, impuestos, pagos y plantillas, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SettingsInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
+    put: { tags: [Administración], security: [{ bearerAuth: [] }], summary: 'Actualiza organización, apariencia, impuestos, pagos y plantillas', requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SettingsInput' } } } }, responses: { '200': { $ref: '#/components/responses/Data' } } }
   /contracts/{contractId}/terminate/preview:
     post: { tags: [Contratos], security: [{ bearerAuth: [] }], summary: Calcula la liquidación de una finalización sin guardarla, parameters: [{ name: contractId, in: path, required: true, schema: { type: string, format: uuid } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [last_day], properties: { last_day: { type: string, format: date } } } } } }, responses: { '200': { $ref: '#/components/responses/Data' }, '422': { $ref: '#/components/responses/ValidationError' } } }
   /contracts/{contractId}/terminate:
@@ -241,7 +241,7 @@ components:
     Data: { description: Respuesta con recurso, content: { application/json: { schema: { $ref: '#/components/schemas/Data' } } } }
     Paginated: { description: Resultado paginado, content: { application/json: { schema: { $ref: '#/components/schemas/Paginated' } } } }
     Message: { description: Mensaje de operación, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
-    Unauthorized: { description: JWT ausente, inválido o vencido, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: 'JWT ausente, inválido o vencido', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     Forbidden: { description: El rol no tiene permiso, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     NotFound: { description: Recurso no visible o inexistente, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     ValidationError: { description: Datos inválidos, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }

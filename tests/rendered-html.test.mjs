@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
+import { preview } from "vite";
 
+// El worker compilado solo funciona en el entorno de Cloudflare, así que se sirve con él.
 async function render() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
-  return worker.fetch(
-    new Request("http://localhost/", { headers: { accept: "text/html" } }),
-    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
-    { waitUntil() {}, passThroughOnException() {} },
-  );
+  const server = await preview({ logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: false } });
+  try {
+    const response = await fetch(server.resolvedUrls.local[0], { headers: { accept: "text/html" } });
+    return { status: response.status, type: response.headers.get("content-type") ?? "", html: await response.text() };
+  } finally {
+    await server.close();
+  }
 }
 
 test("renderiza el panel de Rentora", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
-  const html = await response.text();
+  const { status, type, html } = await render();
+  assert.equal(status, 200);
+  assert.match(type, /^text\/html\b/i);
   assert.match(html, /<title>Rentora \| Gestión patrimonial<\/title>/i);
   assert.match(html, /Tu patrimonio, bajo control/);
   assert.match(html, /Conectando con Rentora/);

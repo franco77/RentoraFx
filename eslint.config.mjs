@@ -31,6 +31,12 @@ const eslintConfig = defineConfig([
         ...globals.serviceworker,
       },
     },
+    rules: {
+      // Cargar datos o restaurar la sesión al montar es intencionado aquí.
+      "react-hooks/set-state-in-effect": "warn",
+      // Los modales llevan el foco a su primer campo al abrirse.
+      "jsx-a11y/no-autofocus": "off",
+    },
     settings: {
       react: {
         version: "detect",

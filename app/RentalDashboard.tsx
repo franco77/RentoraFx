@@ -1407,49 +1407,6 @@ function PaymentsView({
     ({ pending: "Pendiente", overdue: "Atrasado", paid: "Pagado", cancelled: "Anulado" })[status] ?? status;
   const date = (value: string) => new Intl.DateTimeFormat("es-ES").format(new Date(`${value.slice(0, 10)}T00:00:00`));
   const collected = rows.reduce((sum, invoice) => sum + invoice.total_minor - invoice.balance_minor, 0);
-  const legacyClientReceipt = (invoice: (typeof rows)[number]) => {
-    const escapePdf = (value: string) => value.replace(/([\\()])/g, "\\$1");
-    const lines = [
-      ["RECIBO DE RENTA", 20],
-      [`N.º ${invoice.code}`, 12],
-      [`Inquilino: ${invoice.contract.tenant.name}`, 11],
-      [`Propiedad: ${invoice.contract.property.name}`, 11],
-      [`Periodo: ${date(invoice.period)}`, 11],
-      [`Vencimiento: ${date(invoice.due_at)}`, 11],
-      [`Importe total: ${formatMoney(invoice.total_minor, invoice.currency)}`, 12],
-      [`Saldo pendiente: ${formatMoney(invoice.balance_minor, invoice.currency)}`, 12],
-      [`Estado: ${statusLabel(invoice.status)}`, 11],
-      ["Documento generado por Rentora", 9],
-    ] as const;
-    let y = 790;
-    const content = lines.map(([line, size], index) => {
-      const command = `BT /F1 ${size} Tf 54 ${y} Td (${escapePdf(line)}) Tj ET`;
-      y -= index === 0 ? 34 : 24;
-      return command;
-    }).join("\n");
-    const objects = [
-      "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-      `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ];
-    let pdf = "%PDF-1.4\n";
-    const offsets = [0];
-    objects.forEach((object, index) => {
-      offsets.push(new TextEncoder().encode(pdf).length);
-      pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    });
-    const xrefOffset = new TextEncoder().encode(pdf).length;
-    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-    pdf += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
-    link.download = `${invoice.code.toLowerCase()}-recibo.pdf`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
   const downloadReceipt = async (invoice: (typeof rows)[number]) => {
     setDownloadingReceipt(invoice.id);
     setReceiptError("");
@@ -3051,8 +3008,6 @@ export default function RentalDashboard({
                 else if (page === "tickets") setTicketEditor(true);
                 else if (page === "calendario") setCalendarEditor("new");
                 else if (page === "reportes") void exportFinancialReport();
-                else if (page === "configuracion")
-                  notify("Configuración guardada correctamente");
                 else setModalOpen(true);
               }}
             >
