@@ -34,6 +34,9 @@ class AuthenticateJwt
                 ->where('status', 'active')
                 ->firstOrFail();
 
+            if (! $this->jwt->isCurrent($payload, $user)) {
+                throw new \RuntimeException('Sesión revocada.');
+            }
             $request->setUserResolver(fn () => $user);
         } catch (Throwable) {
             return response()->json(['message' => 'No autenticado.'], 401);

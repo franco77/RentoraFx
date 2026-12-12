@@ -73,6 +73,7 @@ class LeaseApiTest extends TestCase
         $otherTenant = User::factory()->create([
             'organization_id' => $organization->id,
             'role' => 'tenant',
+            'created_by' => $owner->id,
             'email' => 'other-tenant@rentora.test',
         ]);
         $token = $this->token($organization, $owner);
@@ -185,6 +186,7 @@ class LeaseApiTest extends TestCase
         $tenant = User::factory()->create([
             'organization_id' => $organization->id,
             'role' => 'tenant',
+            'created_by' => $owner->id,
             'email' => 'tenant@rentora.test',
             'password' => 'ValidPassword!123',
         ]);

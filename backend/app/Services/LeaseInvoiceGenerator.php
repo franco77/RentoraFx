@@ -40,7 +40,12 @@ class LeaseInvoiceGenerator
                     $dueAt = $issuedAt->copy();
                 }
 
-                $subtotal = (int) $lease->monthly_rent_minor;
+                // El primer y el último mes se cobran solo por los días de contrato.
+                $from = $period->copy()->max(Carbon::parse($lease->start_date)->startOfDay());
+                $to = $period->copy()->endOfMonth()->startOfDay()->min($leaseEnd->copy()->startOfDay());
+                $days = (int) $from->diffInDays($to) + 1;
+                $prorated = $days < $period->daysInMonth;
+                $subtotal = (int) round($lease->monthly_rent_minor * $days / $period->daysInMonth);
                 $tax = (int) round($subtotal * ((float) $lease->tax_rate / 100));
                 $total = $subtotal + $tax;
                 $status = $dueAt->lt(today()) ? 'overdue' : 'pending';
@@ -61,7 +66,7 @@ class LeaseInvoiceGenerator
                     'balance_minor' => $total,
                     'currency' => $lease->currency,
                     'status' => $status,
-                    'fiscal_snapshot' => json_encode(['tax_rate' => $lease->tax_rate]),
+                    'fiscal_snapshot' => json_encode(['tax_rate' => $lease->tax_rate, 'billed_days' => $days, 'days_in_month' => $period->daysInMonth]),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -69,7 +74,7 @@ class LeaseInvoiceGenerator
                     'id' => (string) Str::uuid(),
                     'invoice_id' => $invoiceId,
                     'type' => 'rent',
-                    'description' => "Renta mensual · {$period->translatedFormat('F Y')}",
+                    'description' => "Renta mensual · {$period->translatedFormat('F Y')}".($prorated ? " ({$days} de {$period->daysInMonth} días)" : ''),
                     'quantity' => 1,
                     'unit_amount_minor' => $subtotal,
                     'tax_rate' => $lease->tax_rate,

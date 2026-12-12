@@ -18,7 +18,7 @@ class CalendarEventApiTest extends TestCase
             'name' => 'Rentora Calendar Test', 'country' => 'ES', 'currency' => 'EUR', 'locale' => 'es-ES', 'timezone' => 'Europe/Madrid',
         ]);
         $owner = User::factory()->create(['organization_id' => $organization->id, 'role' => 'owner', 'password' => 'ValidPassword!123']);
-        $tenant = User::factory()->create(['organization_id' => $organization->id, 'role' => 'tenant', 'password' => 'ValidPassword!123']);
+        $tenant = User::factory()->create(['organization_id' => $organization->id, 'role' => 'tenant', 'created_by' => $owner->id, 'password' => 'ValidPassword!123']);
         $property = Property::create([
             'organization_id' => $organization->id, 'owner_id' => $owner->id, 'code' => 'CAL-001', 'name' => 'Piso calendario', 'type' => 'apartment', 'status' => 'rented', 'address_line' => 'Calle Agenda 1', 'city' => 'Madrid', 'country' => 'ES',
         ]);

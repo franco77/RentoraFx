@@ -19,6 +19,7 @@ class JwtService
             'sub' => $user->id,
             'org' => $user->organization_id,
             'role' => $user->role,
+            'ver' => (int) $user->token_version,
             'iat' => $now,
             'nbf' => $now,
         ];
@@ -42,6 +43,12 @@ class JwtService
         }
 
         return $payload;
+    }
+
+    /** Un token deja de valer cuando la cuenta cambia de contraseña. */
+    public function isCurrent(stdClass $payload, User $user): bool
+    {
+        return (int) ($payload->ver ?? 0) === (int) $user->token_version;
     }
 
     private function encode(array $payload): string

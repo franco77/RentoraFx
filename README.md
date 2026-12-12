@@ -33,12 +33,16 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 
 **Cartera y contratos**
 - Casas, apartamentos y locales con su estado de ocupación, características y valor.
-- Contratos con renta, depósito, impuestos y recargo por mora; renovación en borrador y descarga en PDF.
+- Contratos con renta, impuestos y recargo por mora; renovación en borrador y descarga en PDF.
+- Control del depósito: cobro, deducciones, devolución y traspaso a la renovación.
 - Documentos privados vinculados a contratos, propiedades, inquilinos e incidencias.
 
 **Cobros y gastos**
-- Generación automática de los recibos mensuales y detección de atrasos.
+- Recibos mensuales automáticos, con prorrateo por días del primer y el último mes.
+- Detección de atrasos y recargo por mora, que se aplica una sola vez por recibo y se puede condonar.
+- Cargos adicionales en el recibo, como suministros, comunidad o reparaciones.
 - Pagos totales o parciales, recibos en PDF y pago en línea con Stripe o Mercado Pago.
+- Anulación de pagos manuales y reembolso de pagos en línea, con motivo y registro en la auditoría.
 - Gastos por propiedad y proveedor, flujo de caja, rentabilidad y exportación a CSV.
 
 **Operación diaria**
@@ -153,7 +157,7 @@ php artisan schedule:work
 
 | Tarea | Frecuencia | Qué hace |
 | --- | --- | --- |
-| `rentora:process-rents` | Cada día a la 01:10 | Genera recibos, marca atrasos y prepara recordatorios |
+| `rentora:process-rents` | Cada día a la 01:10 | Genera recibos, marca atrasos, aplica recargos y prepara recordatorios |
 | `rentora:dispatch-notifications` | Cada 5 minutos | Envía los avisos en cola |
 
 También puedes ejecutarlas a mano con `php artisan <tarea>`.
@@ -244,9 +248,8 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 
 ## Limitaciones conocidas
 
-- El reporte financiero en CSV todavía no incluye los pagos registrados desde el panel, por lo que muestra ingresos a cero.
-- El rol de propietario ve a todos los inquilinos y eventos del calendario de la organización, no solo los de sus inmuebles.
-- Algunos errores de validación de la API se devuelven sin traducir.
+- Los reembolsos en línea son siempre por el importe completo del pago.
+- Al vencer un contrato, el inmueble sigue como alquilado hasta que el contrato se finaliza o se renueva.
 
 ## Licencia
 

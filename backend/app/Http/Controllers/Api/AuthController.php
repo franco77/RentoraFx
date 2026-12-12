@@ -64,6 +64,9 @@ class AuthController extends Controller
                 ->where('organization_id', $payload->org ?? null)
                 ->where('status', 'active')
                 ->firstOrFail();
+            if (! $this->jwt->isCurrent($payload, $user)) {
+                throw new \RuntimeException('Sesión revocada.');
+            }
         } catch (Throwable) {
             return response()->json(['message' => 'El token de renovación no es válido.'], 401);
         }
@@ -150,6 +153,8 @@ class AuthController extends Controller
         abort_unless(Hash::check($data['current_password'], $user->password), 422, 'La contraseña actual no es correcta.');
 
         $user->update(['password' => Hash::make($data['password'])]);
+        $user->revokeSessions();
+
         DB::table('audit_logs')->insert([
             'id' => (string) Str::uuid(), 'organization_id' => $user->organization_id, 'actor_id' => $user->id,
             'action' => 'auth.password_changed', 'entity_type' => 'user', 'entity_id' => $user->id,
@@ -157,7 +162,11 @@ class AuthController extends Controller
             'correlation_id' => (string) Str::uuid(), 'created_at' => now(),
         ]);
 
-        return response()->json(['message' => 'Contraseña actualizada correctamente.']);
+        return response()->json([
+            'message' => 'Contraseña actualizada correctamente. Se cerraron las demás sesiones.',
+            ...$this->jwt->issue($user),
+            'user' => $this->userPayload($user->load(['organization', 'tenantProfile'])),
+        ]);
     }
 
     public function forgotPassword(Request $request): JsonResponse
@@ -180,6 +189,7 @@ class AuthController extends Controller
         abort_unless($record, 422, 'El enlace no es válido o ha vencido.');
         $user = User::query()->whereRaw('LOWER(email) = ?', [mb_strtolower($data['email'])])->firstOrFail();
         $user->update(['password' => Hash::make($data['password'])]);
+        $user->revokeSessions();
         DB::table('password_reset_tokens')->where('email', mb_strtolower($data['email']))->delete();
 
         return response()->json(['message' => 'Contraseña restablecida correctamente.']);

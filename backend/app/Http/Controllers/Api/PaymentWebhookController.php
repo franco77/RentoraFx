@@ -8,6 +8,7 @@ use App\Services\PaymentGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class PaymentWebhookController extends Controller
@@ -31,26 +32,37 @@ class PaymentWebhookController extends Controller
             ? $this->validStripeSignature($request, $config['webhook_secret'] ?? null)
             : $this->validMercadoPagoSignature($request, $config['webhook_secret'] ?? null, $eventId);
 
-        $webhook = DB::table('payment_webhooks')->where('provider', $gateway)->where('event_id', $eventId)->first();
-        if ($webhook) {
-            return response()->json(['received' => true]);
-        }
-        DB::table('payment_webhooks')->insert([
-            'id' => (string) Str::uuid(), 'provider' => $gateway, 'event_id' => $eventId,
-            'signature_valid' => $valid, 'payload' => json_encode($payload), 'created_at' => now(),
-        ]);
+        // Un aviso sin firma válida no deja rastro que pueda bloquear al auténtico.
         if (! $valid) {
+            Log::warning('Webhook de pago con firma inválida.', ['gateway' => $gateway, 'event_id' => $eventId]);
+
             return response()->json(['message' => 'Firma de webhook inválida.'], 401);
         }
+        if ($gateway === 'mercado_pago' && data_get($payload, 'type') !== 'payment') {
+            return response()->json(['received' => true]);
+        }
 
-        if ($gateway === 'stripe' && data_get($payload, 'type') === 'checkout.session.completed' && data_get($payload, 'data.object.payment_status') === 'paid') {
+        DB::table('payment_webhooks')->insertOrIgnore([
+            'id' => (string) Str::uuid(), 'provider' => $gateway, 'event_id' => $eventId,
+            'signature_valid' => true, 'payload' => json_encode($payload), 'created_at' => now(),
+        ]);
+        // Solo se descartan los avisos ya procesados: Mercado Pago repite el mismo
+        // identificador cuando un pago pasa de pendiente a aprobado.
+        if (DB::table('payment_webhooks')->where('provider', $gateway)->where('event_id', $eventId)->whereNotNull('processed_at')->exists()) {
+            return response()->json(['received' => true]);
+        }
+
+        if ($gateway === 'stripe' && in_array(data_get($payload, 'type'), ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true) && data_get($payload, 'data.object.payment_status') === 'paid') {
             abort_unless((int) data_get($payload, 'data.object.amount_total') === $checkout->amount_minor, 422, 'El importe del webhook no coincide con el recibo.');
             $gateways->complete($checkout, (string) (data_get($payload, 'data.object.payment_intent') ?: data_get($payload, 'data.object.id')));
         }
-        if ($gateway === 'mercado_pago' && data_get($payload, 'type') === 'payment') {
+        if ($gateway === 'mercado_pago') {
             $paymentId = (string) data_get($payload, 'data.id');
             $response = \Illuminate\Support\Facades\Http::acceptJson()->withToken($config['access_token'])->get("https://api.mercadopago.com/v1/payments/{$paymentId}");
-            abort_unless($response->successful() && $response->json('status') === 'approved', 422, 'El pago de Mercado Pago aún no está aprobado.');
+            abort_unless($response->successful(), 502, 'No se pudo consultar el pago en Mercado Pago.');
+            if ($response->json('status') !== 'approved') {
+                return response()->json(['received' => true, 'status' => 'waiting_approval']);
+            }
             abort_unless($response->json('external_reference') === $checkout->id && (int) round(((float) $response->json('transaction_amount')) * 100) === $checkout->amount_minor, 422, 'El pago de Mercado Pago no coincide con el recibo.');
             $gateways->complete($checkout, $paymentId);
         }

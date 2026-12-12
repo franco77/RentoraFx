@@ -9,7 +9,7 @@ class Invoice extends BaseModel
 {
     protected function casts(): array
     {
-        return ['period' => 'date', 'issued_at' => 'date', 'due_at' => 'date', 'fiscal_snapshot' => 'array'];
+        return ['period' => 'date', 'issued_at' => 'date', 'due_at' => 'date', 'fiscal_snapshot' => 'array', 'late_fee_checked_at' => 'datetime'];
     }
 
     public function lease(): BelongsTo
@@ -20,6 +20,11 @@ class Invoice extends BaseModel
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(InvoiceLine::class);
     }
 
     public function payments(): HasMany

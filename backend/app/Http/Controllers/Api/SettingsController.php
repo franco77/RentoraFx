@@ -50,7 +50,7 @@ class SettingsController extends Controller
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
-        $this->ensureManager($user);
+        $this->ensureAdmin($user);
         $data = $request->validate([
             'organization.name' => ['required', 'string', 'max:160'],
             'organization.country' => ['required', 'string', 'size:2'],
@@ -159,9 +159,10 @@ class SettingsController extends Controller
         return $this->show($request);
     }
 
-    private function ensureManager(User $user): void
+    /** Incluye las claves de cobro: quien las cambia decide a qué cuenta llega el dinero. */
+    private function ensureAdmin(User $user): void
     {
-        abort_unless(in_array($user->role, ['admin', 'owner'], true), 403, 'No tienes permisos para modificar la configuración global.');
+        abort_unless($user->role === 'admin', 403, 'Solo un administrador puede modificar la configuración global.');
     }
 
     private function validateGatewayActivation(User $user, array $data): void

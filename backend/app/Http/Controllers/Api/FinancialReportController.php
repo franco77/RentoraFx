@@ -102,7 +102,7 @@ class FinancialReportController extends Controller
         $user = $request->user();
         $query = Payment::query()
             ->where('organization_id', $user->organization_id)
-            ->where('status', 'confirmed')
+            ->where('status', 'succeeded')
             ->with('invoice.lease.property');
 
         if ($user->role === 'owner') {

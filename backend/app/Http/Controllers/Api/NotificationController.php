@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Models\Property;
 use App\Services\NotificationChannelStatus;
 use App\Services\NotificationDispatcher;
 use Illuminate\Database\Eloquent\Builder;
@@ -122,6 +123,12 @@ class NotificationController extends Controller
 
         if ($user->role === 'tenant') {
             $query->where('user_id', $user->id);
+        } elseif ($user->role === 'owner') {
+            // Los avisos de renta y contrato guardan el código del inmueble; sin él, solo se muestran los propios.
+            $query->where(fn (Builder $visible) => $visible
+                ->where('user_id', $user->id)
+                ->orWhereIn('payload->property_code', Property::query()
+                    ->where('organization_id', $user->organization_id)->where('owner_id', $user->id)->pluck('code')));
         }
 
         return $query;

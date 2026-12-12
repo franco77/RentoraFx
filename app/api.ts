@@ -349,7 +349,54 @@ export type ApiInvoice = {
     amount_minor: number;
     paid_at: string;
     method: "cash" | "bank_transfer" | "card" | "direct_debit" | "other";
-    status: "succeeded" | "pending" | "failed" | "refunded";
+    provider?: string | null;
+    status: "succeeded" | "pending" | "failed" | "refunded" | "voided";
+    notes?: string | null;
+    reversed_at?: string | null;
+    reversal_reason?: string | null;
+  }[];
+  lines?: {
+    id: string;
+    type: "rent" | "late_fee" | InvoiceChargePayload["type"];
+    description: string;
+    unit_amount_minor: number;
+    tax_rate: string | number;
+    total_minor: number;
+  }[];
+};
+
+export type InvoiceChargePayload = {
+  type: "utilities" | "community" | "repair" | "other";
+  description: string;
+  amount_minor: number;
+  tax_rate?: number;
+};
+
+export type DepositMovementPayload = {
+  type: "received" | "deduction" | "returned";
+  amount_minor: number;
+  occurred_at: string;
+  method?: PaymentPayload["method"];
+  notes?: string;
+};
+
+export type ApiDeposit = {
+  lease_id: string;
+  currency: string;
+  agreed_minor: number;
+  received_minor: number;
+  pending_minor: number;
+  deducted_minor: number;
+  returned_minor: number;
+  held_minor: number;
+  movements: {
+    id: string;
+    type: DepositMovementPayload["type"] | "transfer_in" | "transfer_out";
+    amount_minor: number;
+    occurred_at: string;
+    method?: string | null;
+    notes?: string | null;
+    voided_at?: string | null;
   }[];
 };
 
@@ -636,6 +683,17 @@ async function request<T>(
   return body as T;
 }
 
+/** Recorre todas las páginas: las vistas filtran y suman sobre la lista completa. */
+async function requestAll<T>(path: string, token: string): Promise<{ data: T[]; total: number }> {
+  type Page = { data: T[]; total: number; last_page?: number };
+  const first = await request<Page>(path, {}, token);
+  const data = [...first.data];
+  for (let page = 2; page <= (first.last_page ?? 1); page += 1) {
+    data.push(...(await request<Page>(`${path}&page=${page}`, {}, token)).data);
+  }
+  return { data, total: first.total };
+}
+
 export function login(email: string, password: string): Promise<AuthSession> {
   return request<AuthSession>("/auth/login", {
     method: "POST",
@@ -676,8 +734,8 @@ export function updateMyAccount(
   );
 }
 
-export function changePassword(token: string, payload: { current_password: string; password: string; password_confirmation: string }): Promise<{ message: string }> {
-  return request<{ message: string }>("/auth/me/password", { method: "PATCH", body: JSON.stringify(payload) }, token);
+export function changePassword(token: string, payload: { current_password: string; password: string; password_confirmation: string }): Promise<AuthSession & { message: string }> {
+  return request<AuthSession & { message: string }>("/auth/me/password", { method: "PATCH", body: JSON.stringify(payload) }, token);
 }
 
 export function createInvitation(token: string, payload: { name: string; email: string; role: "owner" | "tenant" }): Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }> {
@@ -698,11 +756,7 @@ export function resetPassword(payload: { email: string; token: string; password:
 export function getProperties(
   token: string,
 ): Promise<{ data: ApiProperty[]; total: number }> {
-  return request<{ data: ApiProperty[]; total: number }>(
-    "/properties?per_page=100",
-    {},
-    token,
-  );
+  return requestAll<ApiProperty>("/properties?per_page=100", token);
 }
 
 export function getDashboard(
@@ -854,21 +908,13 @@ export async function downloadFinancialReport(
 export function getTenants(
   token: string,
 ): Promise<{ data: ApiTenant[]; total: number }> {
-  return request<{ data: ApiTenant[]; total: number }>(
-    "/tenants?per_page=100",
-    {},
-    token,
-  );
+  return requestAll<ApiTenant>("/tenants?per_page=100", token);
 }
 
 export function getContracts(
   token: string,
 ): Promise<{ data: ApiContract[]; total: number }> {
-  return request<{ data: ApiContract[]; total: number }>(
-    "/contracts?per_page=100",
-    {},
-    token,
-  );
+  return requestAll<ApiContract>("/contracts?per_page=100", token);
 }
 
 export function getDocuments(
@@ -1114,6 +1160,30 @@ export function createPayment(
   );
 }
 
+export function reversePayment(token: string, paymentId: string, reason: string): Promise<{ data: { id: string; status: string } }> {
+  return request(`/payments/${paymentId}/reverse`, { method: "POST", body: JSON.stringify({ reason }) }, token);
+}
+
+export function addInvoiceCharge(token: string, invoiceId: string, payload: InvoiceChargePayload): Promise<{ data: ApiInvoice }> {
+  return request(`/invoices/${invoiceId}/charges`, { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function removeInvoiceCharge(token: string, invoiceId: string, lineId: string): Promise<{ data: ApiInvoice }> {
+  return request(`/invoices/${invoiceId}/charges/${lineId}`, { method: "DELETE" }, token);
+}
+
+export function getDeposit(token: string, contractId: string): Promise<{ data: ApiDeposit }> {
+  return request(`/contracts/${contractId}/deposit`, {}, token);
+}
+
+export function recordDepositMovement(token: string, contractId: string, payload: DepositMovementPayload): Promise<{ data: ApiDeposit }> {
+  return request(`/contracts/${contractId}/deposit`, { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function voidDepositMovement(token: string, contractId: string, movementId: string): Promise<{ data: ApiDeposit }> {
+  return request(`/contracts/${contractId}/deposit/${movementId}`, { method: "DELETE" }, token);
+}
+
 export function createPaymentCheckout(
   token: string,
   payload: { invoice_id: string; gateway: OnlinePaymentGateway },
@@ -1140,11 +1210,7 @@ export function deleteApiKey(token: string, id: string): Promise<{ message: stri
 export function getExpenses(
   token: string,
 ): Promise<{ data: ApiExpense[]; total: number }> {
-  return request<{ data: ApiExpense[]; total: number }>(
-    "/expenses?per_page=100",
-    {},
-    token,
-  );
+  return requestAll<ApiExpense>("/expenses?per_page=100", token);
 }
 
 export function createExpense(
@@ -1175,7 +1241,7 @@ export function deleteExpense(token: string, expenseId: string): Promise<null> {
 }
 
 export function getSuppliers(token: string): Promise<{ data: ApiSupplier[]; total: number }> {
-  return request<{ data: ApiSupplier[]; total: number }>("/suppliers?per_page=100", {}, token);
+  return requestAll<ApiSupplier>("/suppliers?per_page=100", token);
 }
 
 export function createSupplier(token: string, payload: SupplierPayload): Promise<{ data: ApiSupplier }> {
@@ -1193,11 +1259,7 @@ export function deleteSupplier(token: string, supplierId: string): Promise<null>
 export function getTickets(
   token: string,
 ): Promise<{ data: ApiTicket[]; total: number }> {
-  return request<{ data: ApiTicket[]; total: number }>(
-    "/tickets?per_page=100",
-    {},
-    token,
-  );
+  return requestAll<ApiTicket>("/tickets?per_page=100", token);
 }
 
 export function createTicket(

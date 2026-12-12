@@ -14,6 +14,7 @@ import {
   CircleDollarSign,
   Clock3,
   Download,
+  Eye,
   FileSignature,
   FilePlus2,
   FileText,
@@ -29,6 +30,7 @@ import {
   MessageSquareText,
   Moon,
   Pencil,
+  PiggyBank,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -49,7 +51,10 @@ import {
 import PropertyFormModal from "./PropertyFormModal";
 import TenantFormModal from "./TenantFormModal";
 import ContractFormModal from "./ContractFormModal";
+import DepositModal from "./DepositModal";
+import InvoiceDetailModal from "./InvoiceDetailModal";
 import PaymentFormModal from "./PaymentFormModal";
+import { formatMoney } from "./billingLabels";
 import ExpenseFormModal from "./ExpenseFormModal";
 import SupplierFormModal from "./SupplierFormModal";
 import TicketFormModal from "./TicketFormModal";
@@ -65,6 +70,9 @@ import { ApiError } from "./api";
 import type {
   ApiAuditLog,
   ApiContract,
+  ApiDeposit,
+  DepositMovementPayload,
+  InvoiceChargePayload,
   ApiDocument,
   ApiExpense,
   ApiSupplier,
@@ -147,6 +155,12 @@ type RentalDashboardProps = {
   onDeleteDocument: (documentId: string) => Promise<void>;
   onDownloadDocument: (document: ApiDocument) => Promise<void>;
   onCreatePayment: (payload: PaymentPayload) => Promise<void>;
+  onReversePayment: (paymentId: string, reason: string) => Promise<void>;
+  onAddInvoiceCharge: (invoiceId: string, payload: InvoiceChargePayload) => Promise<void>;
+  onRemoveInvoiceCharge: (invoiceId: string, lineId: string) => Promise<void>;
+  onLoadDeposit: (contractId: string) => Promise<ApiDeposit>;
+  onRecordDeposit: (contractId: string, payload: DepositMovementPayload) => Promise<ApiDeposit>;
+  onVoidDeposit: (contractId: string, movementId: string) => Promise<ApiDeposit>;
   onCreatePaymentCheckout: (invoiceId: string, gateway: "stripe" | "mercado_pago") => Promise<CheckoutSession>;
   onSaveSettings: (payload: SettingsPayload) => Promise<void>;
   onCreateExpense: (payload: ExpensePayload) => Promise<void>;
@@ -300,15 +314,6 @@ function Status({ value }: { value: string }) {
 function todayLabel() {
   const label = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-function formatMoney(minor: number, currency = "EUR") {
-  return new Intl.NumberFormat("es-ES", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-    useGrouping: "always",
-  } as unknown as Intl.NumberFormatOptions).format(minor / 100);
 }
 
 function Kpi({
@@ -1017,6 +1022,7 @@ function ContractsView({
   onActivateRenewal,
   onGenerate,
   onDownloadPdf,
+  onDeposit,
 }: {
   data: ApiContract[] | null;
   currency: string;
@@ -1026,6 +1032,7 @@ function ContractsView({
   onActivateRenewal: (contract: ApiContract) => Promise<void>;
   onGenerate: (contract: ApiContract) => Promise<void>;
   onDownloadPdf: (contract: ApiContract) => Promise<void>;
+  onDeposit: (contract: ApiContract) => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "draft" | "expired">("all");
@@ -1158,6 +1165,7 @@ function ContractsView({
                   <td>
                     <div className="row-actions">
                       <button className="icon-action" aria-label={`Descargar contrato ${contract.code}`} title="Descargar contrato PDF" disabled={workingId === contract.id} onClick={() => void execute(contract, "pdf")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />}</button>
+                      {contract.deposit_minor > 0 && <button className="icon-action" aria-label={`Ver el depósito de ${contract.code}`} title="Depósito" onClick={() => onDeposit(contract)}><PiggyBank size={15} /></button>}
                       <button className="icon-action" aria-label={`Editar ${contract.code}`} title="Editar" onClick={() => onEdit(contract)}><Pencil size={15} /></button>
                       {contract.status === "active" && <button className="icon-action" aria-label={`Generar recibos de ${contract.code}`} title="Generar recibos" disabled={workingId === contract.id} onClick={() => void execute(contract, "generate")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <ReceiptText size={15} />}</button>}
                       {contract.status !== "draft" && <button className="icon-action" aria-label={`Crear renovación de ${contract.code}`} title="Crear borrador de renovación" disabled={workingId === contract.id} onClick={() => void execute(contract, "renew")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <FilePlus2 size={15} />}</button>}
@@ -1339,6 +1347,7 @@ function PaymentsView({
   onlineGateways,
   onCheckout,
   onDownloadReceipt,
+  onOpenInvoice,
 }: {
   contracts: ApiContract[] | null;
   currency: string;
@@ -1346,6 +1355,7 @@ function PaymentsView({
   onlineGateways: Array<"stripe" | "mercado_pago">;
   onCheckout: (invoiceId: string, gateway: "stripe" | "mercado_pago") => Promise<CheckoutSession>;
   onDownloadReceipt: (invoiceId: string, code: string) => Promise<void>;
+  onOpenInvoice: (invoiceId: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
@@ -1500,7 +1510,7 @@ function PaymentsView({
                     <small className="d-block">{invoice.contract.property.name}</small>
                   </td>
                   <td>{date(invoice.due_at)}</td>
-                  <td>{paymentMethod(invoice.payments?.[invoice.payments.length - 1]?.method)}</td>
+                  <td>{paymentMethod(invoice.payments?.filter((payment) => payment.status === "succeeded").at(-1)?.method)}</td>
                   <td>
                     <strong className={invoice.balance_minor > 0 ? "text-danger" : ""}>{formatMoney(invoice.balance_minor || invoice.total_minor, invoice.currency)}</strong>
                   </td>
@@ -1514,6 +1524,7 @@ function PaymentsView({
                           {checkingOut === `${invoice.id}:${gateway}` ? <LoaderCircle className="spin" size={16} /> : <CircleDollarSign size={16} />}
                         </button>
                       ))}
+                      <button className="icon-action" onClick={() => onOpenInvoice(invoice.id)} title="Ver cargos y pagos" aria-label={`Ver cargos y pagos del recibo ${invoice.code}`}><Eye size={16} /></button>
                       <button className="icon-action" onClick={() => void downloadReceipt(invoice)} disabled={downloadingReceipt !== null} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}>{downloadingReceipt === invoice.id ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}</button>
                     </div>
                   </td>
@@ -2505,7 +2516,7 @@ function SettingsView({
                 "billing.rents_generated": "Rentas generadas automáticamente", "billing.invoices_overdue": "Recibos marcados como atrasados",
                 "notification.reminders_queued": "Recordatorios de renta en cola", "notification.lease_expiry_queued": "Avisos de vencimiento de contrato en cola", "notification.read": "Notificación marcada como leída", "notification.read_all": "Notificaciones marcadas como leídas",
                 "report.financial_exported": "Reporte financiero exportado",
-                "payment.created": "Pago registrado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
+                "payment.created": "Pago registrado", "payment.voided": "Pago anulado", "payment.refunded": "Pago reembolsado", "payment.online_confirmed": "Pago en línea confirmado", "invoice.charge_added": "Cargo añadido a un recibo", "invoice.charge_removed": "Cargo quitado de un recibo", "billing.late_fee_applied": "Recargo por mora aplicado", "deposit.received": "Depósito cobrado", "deposit.deduction": "Deducción del depósito", "deposit.returned": "Depósito devuelto", "deposit.voided": "Movimiento de depósito anulado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
                 "ticket.created": "Ticket creado", "ticket.updated": "Ticket actualizado", "ticket.message_created": "Mensaje de ticket enviado",
                 "document.created": "Documento subido", "document.downloaded": "Documento descargado", "document.deleted": "Documento eliminado", "settings.updated": "Configuración actualizada",
               };
@@ -2572,6 +2583,12 @@ export default function RentalDashboard({
   onDeleteDocument,
   onDownloadDocument,
   onCreatePayment,
+  onReversePayment,
+  onAddInvoiceCharge,
+  onRemoveInvoiceCharge,
+  onLoadDeposit,
+  onRecordDeposit,
+  onVoidDeposit,
   onCreatePaymentCheckout,
   onSaveSettings,
   onCreateExpense,
@@ -2606,6 +2623,11 @@ export default function RentalDashboard({
   onExportFinancialReport,
   onLogout,
 }: RentalDashboardProps) {
+  const [invoiceDetailId, setInvoiceDetailId] = useState<string | null>(null);
+  const [depositContract, setDepositContract] = useState<ApiContract | null>(null);
+  // Se busca en los datos vivos para que el detalle refleje cada cambio.
+  const invoiceContract = liveContracts?.find((contract) => contract.invoices.some((invoice) => invoice.id === invoiceDetailId));
+  const invoiceDetail = invoiceContract?.invoices.find((invoice) => invoice.id === invoiceDetailId);
   const pageStorageKey = `rentora_active_page:${user.id}`;
   const [page, setPage] = useState<PageKey>(() => {
     const saved = typeof window === "undefined" ? null : sessionStorage.getItem(pageStorageKey);
@@ -2647,7 +2669,7 @@ export default function RentalDashboard({
     };
   }, [globalSettings.appearance?.theme]);
   useEffect(() => {
-    if (user.role === "tenant" && !["panel", "pagos", "documentos", "tickets", "calendario"].includes(page)) {
+    if (user.role === "tenant" && !["panel", "pagos", "documentos", "tickets", "calendario"].includes(page) || (user.role !== "admin" && page === "configuracion")) {
       setPage("panel");
       return;
     }
@@ -2908,7 +2930,7 @@ export default function RentalDashboard({
           ))}
         </nav>
         <div className="sidebar-footer">
-          {user.role !== "tenant" && (
+          {user.role === "admin" && (
             <button className={page === "configuracion" ? "active" : ""} onClick={() => go("configuracion")}>
               <Settings size={18} /><span>Configuración</span>
             </button>
@@ -3105,6 +3127,7 @@ export default function RentalDashboard({
               onActivateRenewal={activateRenewalDraft}
               onGenerate={generateContractRents}
               onDownloadPdf={onDownloadContract}
+              onDeposit={setDepositContract}
             />
           )}
           {page === "documentos" && (
@@ -3129,6 +3152,7 @@ export default function RentalDashboard({
                 onlineGateways={(["stripe", "mercado_pago"] as const).filter((gateway) => globalSettings.payments?.gateways?.[gateway]?.enabled)}
                 onCheckout={onCreatePaymentCheckout}
                 onDownloadReceipt={onDownloadReceipt}
+                onOpenInvoice={setInvoiceDetailId}
               />
               {user.role !== "tenant" && <ExpensesView data={liveExpenses} currency={user.organization.currency} onEdit={setExpenseEditor} onDelete={removeExpense} />}
             </>
@@ -3283,6 +3307,27 @@ export default function RentalDashboard({
           organization={user.organization}
           onClose={() => setContractEditor(null)}
           onSubmit={saveContract}
+        />
+      )}
+      {invoiceDetail && invoiceContract && (
+        <InvoiceDetailModal
+          invoice={invoiceDetail}
+          contract={invoiceContract}
+          canManage={user.role !== "tenant"}
+          onAddCharge={onAddInvoiceCharge}
+          onRemoveCharge={onRemoveInvoiceCharge}
+          onReversePayment={onReversePayment}
+          onClose={() => setInvoiceDetailId(null)}
+        />
+      )}
+      {depositContract && (
+        <DepositModal
+          contract={depositContract}
+          canManage={user.role !== "tenant"}
+          onLoad={onLoadDeposit}
+          onRecord={onRecordDeposit}
+          onVoid={onVoidDeposit}
+          onClose={() => setDepositContract(null)}
         />
       )}
       {paymentEditor && (

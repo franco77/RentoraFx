@@ -17,6 +17,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PaymentGatewayService
 {
+    public function __construct(private readonly InvoiceLedger $ledger) {}
+
     public function createCheckout(Invoice $invoice, User $user, string $gateway): PaymentCheckoutSession
     {
         $config = $this->configForOrganization($invoice->organization, $gateway);
@@ -97,13 +99,8 @@ class PaymentGatewayService
                 }
                 return $existing;
             }
-            if ($session->status === 'completed') {
-                throw new HttpException(409, 'La sesión de pago ya fue procesada.');
-            }
-            if ($invoice->balance_minor !== $session->amount_minor) {
-                $session->update(['status' => 'failed']);
-                throw new HttpException(422, 'El saldo del recibo cambió antes de confirmar el pago.');
-            }
+            // El dinero ya está cobrado: se registra siempre, aunque el saldo haya cambiado.
+            $excess = max(0, $session->amount_minor - (int) $invoice->balance_minor);
 
             $payment = Payment::create([
                 'organization_id' => $session->organization_id,
@@ -115,9 +112,10 @@ class PaymentGatewayService
                 'provider' => $session->gateway,
                 'provider_reference' => $providerReference,
                 'status' => 'succeeded',
-                'notes' => "Pago en línea confirmado por {$session->gateway}.",
+                'notes' => "Pago en línea confirmado por {$session->gateway}."
+                    .($excess > 0 ? ' Supera el saldo pendiente en '.number_format($excess / 100, 2, ',', '.')." {$session->currency}: revisa si corresponde un reembolso." : ''),
             ]);
-            $invoice->update(['balance_minor' => 0, 'status' => 'paid']);
+            $this->ledger->refreshBalance($invoice);
             $session->update(['status' => 'completed', 'completed_at' => now()]);
 
             DB::table('audit_logs')->insert([
@@ -127,13 +125,41 @@ class PaymentGatewayService
                 'action' => 'payment.online_confirmed',
                 'entity_type' => 'payment',
                 'entity_id' => $payment->id,
-                'after_data' => json_encode(['invoice_id' => $invoice->id, 'gateway' => $session->gateway, 'provider_reference' => $providerReference]),
+                'after_data' => json_encode(['invoice_id' => $invoice->id, 'gateway' => $session->gateway, 'provider_reference' => $providerReference, 'excess_minor' => $excess]),
                 'correlation_id' => (string) Str::uuid(),
                 'created_at' => now(),
             ]);
 
             return $payment;
         });
+    }
+
+    /** Devuelve el importe completo en la pasarela y entrega la referencia del reembolso. */
+    public function refund(Payment $payment, Organization $organization): string
+    {
+        $config = $this->configForOrganization($organization, $payment->provider);
+        $isStripe = $payment->provider === 'stripe';
+        $secret = $config[$isStripe ? 'secret_key' : 'access_token'] ?? null;
+        if (blank($secret)) {
+            throw new HttpException(422, 'Configura las credenciales de la pasarela antes de reembolsar.');
+        }
+
+        // La clave idempotente evita devolver el dinero dos veces si se repite la petición.
+        $key = "rentora-refund-{$payment->id}";
+        try {
+            $response = $isStripe
+                ? Http::timeout(20)->asForm()->withBasicAuth($secret, '')->withHeaders(['Idempotency-Key' => $key])
+                    ->post('https://api.stripe.com/v1/refunds', ['payment_intent' => $payment->provider_reference])
+                : Http::timeout(20)->acceptJson()->withToken($secret)->withHeaders(['X-Idempotency-Key' => $key])
+                    ->post("https://api.mercadopago.com/v1/payments/{$payment->provider_reference}/refunds", (object) []);
+        } catch (ConnectionException) {
+            throw new HttpException(502, 'No fue posible conectar con la pasarela. Inténtalo de nuevo.');
+        }
+        if ($response->failed() || blank($response->json('id')) || in_array($response->json('status'), ['failed', 'canceled', 'rejected', 'cancelled'], true)) {
+            throw new HttpException(422, 'La pasarela rechazó el reembolso. Revisa el pago en su panel antes de volver a intentarlo.');
+        }
+
+        return (string) $response->json('id');
     }
 
     private function createStripeCheckout(PaymentCheckoutSession $checkout, Invoice $invoice, User $user, array $config): array

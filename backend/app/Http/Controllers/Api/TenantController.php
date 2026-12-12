@@ -25,9 +25,7 @@ class TenantController extends Controller
         ]);
 
         $query = $this->visibleQuery($request->user())
-            ->with(['tenantProfile', 'leases' => fn ($lease) => $lease
-                ->with(['property:id,name,code', 'invoices:id,lease_id,balance_minor,status'])
-                ->latest('start_date')]);
+            ->with(['tenantProfile', 'leases' => fn ($lease) => $this->visibleLeases($lease, $request->user())]);
 
         $query->when($request->status, fn (Builder $builder, string $status) => $builder->where('status', $status));
         $query->when($request->search, function (Builder $builder, string $search) {
@@ -55,6 +53,7 @@ class TenantController extends Controller
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
                 'role' => 'tenant',
+                'created_by' => $request->user()->id,
                 'status' => $data['status'],
                 'password' => $data['password'],
             ]);
@@ -79,6 +78,9 @@ class TenantController extends Controller
         $this->ensureManager($request->user());
         $record = $this->visibleQuery($request->user())->findOrFail($tenant);
         $data = $this->validated($request, $record);
+        if (! empty($data['password']) || $data['status'] !== $record->status || $data['email'] !== mb_strtolower($record->email)) {
+            $this->ensureAccountCanBeManaged($request->user(), $record);
+        }
         $before = $this->tenantPayload($this->loadTenant($record));
 
         DB::transaction(function () use ($request, $record, $data, $before) {
@@ -92,6 +94,9 @@ class TenantController extends Controller
                 $attributes['password'] = $data['password'];
             }
             $record->update($attributes);
+            if (! empty($data['password'])) {
+                $record->revokeSessions();
+            }
             $this->saveProfile($record, $data);
             $after = $this->tenantPayload($this->loadTenant($record->fresh()));
             $this->audit($request, 'tenant.updated', $record, $before, $after);
@@ -104,6 +109,7 @@ class TenantController extends Controller
     {
         $this->ensureManager($request->user());
         $record = $this->visibleQuery($request->user())->findOrFail($tenant);
+        $this->ensureAccountCanBeManaged($request->user(), $record);
         if ($record->leases()->where('status', 'active')->exists()) {
             return response()->json(['message' => 'No se puede eliminar un inquilino con contratos activos.'], 422);
         }
@@ -119,14 +125,29 @@ class TenantController extends Controller
 
     private function visibleQuery(User $user): Builder
     {
-        $query = User::query()
-            ->where('organization_id', $user->organization_id)
-            ->where('role', 'tenant');
-        if ($user->role === 'tenant') {
-            $query->whereKey($user->id);
-        }
+        return User::query()->tenantsVisibleTo($user);
+    }
 
-        return $query;
+    /** Un propietario solo ve los contratos del inquilino en sus propios inmuebles. */
+    private function visibleLeases($leases, User $user)
+    {
+        return $leases
+            ->when($user->role === 'owner', fn ($query) => $query->whereHas('property', fn (Builder $property) => $property->where('owner_id', $user->id)))
+            ->with(['property:id,name,code', 'invoices:id,lease_id,balance_minor,status'])
+            ->latest('start_date');
+    }
+
+    /**
+     * Las credenciales de un inquilino compartido con otro propietario solo las
+     * cambia un administrador: de lo contrario se podría entrar en su cuenta.
+     */
+    private function ensureAccountCanBeManaged(User $user, User $tenant): void
+    {
+        abort_if(
+            $user->role === 'owner' && $tenant->leases()->whereHas('property', fn (Builder $property) => $property->where('owner_id', '!=', $user->id))->exists(),
+            403,
+            'Este inquilino también tiene contratos con otro propietario. Pide a un administrador que cambie su correo, contraseña o estado.',
+        );
     }
 
     private function ensureManager(User $user): void
@@ -180,9 +201,7 @@ class TenantController extends Controller
 
     private function loadTenant(User $tenant): User
     {
-        return $tenant->load(['tenantProfile', 'leases' => fn ($lease) => $lease
-            ->with(['property:id,name,code', 'invoices:id,lease_id,balance_minor,status'])
-            ->latest('start_date')]);
+        return $tenant->load(['tenantProfile', 'leases' => fn ($lease) => $this->visibleLeases($lease, request()->user())]);
     }
 
     private function tenantPayload(User $tenant): array

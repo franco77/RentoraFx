@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Lease;
+use App\Models\Organization;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -12,6 +13,7 @@ class RentalBillingProcessor
 {
     public function __construct(
         private readonly LeaseInvoiceGenerator $invoiceGenerator,
+        private readonly InvoiceLedger $ledger,
         private readonly RentReminderPlanner $reminderPlanner,
         private readonly LeaseExpiryReminderPlanner $leaseExpiryReminderPlanner,
     ) {}
@@ -20,7 +22,7 @@ class RentalBillingProcessor
      * Generates missing monthly rent invoices and moves unpaid, due invoices to overdue.
      * The process can be safely executed more than once for the same day.
      *
-     * @return array{leases: int, generated: int, overdue: int, reminders: int, lease_expiries: int}
+     * @return array{leases: int, generated: int, overdue: int, late_fees: int, reminders: int, lease_expiries: int}
      */
     public function process(Carbon|string|null $date = null): array
     {
@@ -49,16 +51,24 @@ class RentalBillingProcessor
             $generated += $created;
         }
 
-        $overdue = $this->markOverdue($runDate);
+        $overdue = 0;
+        $lateFees = 0;
+        foreach (Organization::query()->get(['id', 'timezone']) as $organization) {
+            // Un recibo vence según el día de la organización, no el del servidor.
+            $localDate = $date === null ? Carbon::parse(now($organization->timezone)->toDateString()) : $runDate;
+            $overdue += $this->markOverdue($organization->id, $localDate);
+            $lateFees += $this->applyLateFees($organization->id, $localDate);
+        }
         $reminders = $this->reminderPlanner->queueDueReminders($runDate);
         $leaseExpiries = $this->leaseExpiryReminderPlanner->queueExpiryReminders($runDate);
 
-        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
+        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'late_fees' => $lateFees, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
     }
 
-    private function markOverdue(Carbon $runDate): int
+    private function markOverdue(string $organizationId, Carbon $runDate): int
     {
         $query = Invoice::query()
+            ->where('organization_id', $organizationId)
             ->where('status', 'pending')
             ->where('balance_minor', '>', 0)
             ->whereDate('due_at', '<', $runDate);
@@ -88,6 +98,42 @@ class RentalBillingProcessor
         }
 
         return $count;
+    }
+
+    /**
+     * Aplica el recargo pactado una sola vez por recibo, al pasar su vencimiento.
+     * Los recibos emitidos ya vencidos (altas con fecha pasada) no llevan recargo.
+     */
+    private function applyLateFees(string $organizationId, Carbon $runDate): int
+    {
+        $ids = Invoice::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('status', ['pending', 'overdue'])
+            ->whereNull('late_fee_checked_at')
+            ->whereDate('due_at', '<', $runDate)
+            ->pluck('id');
+
+        return $ids->sum(fn (string $id) => DB::transaction(function () use ($id) {
+            $invoice = Invoice::query()->with('lease')->lockForUpdate()->find($id);
+            if (! $invoice || $invoice->late_fee_checked_at || $invoice->balance_minor < 1) {
+                return 0;
+            }
+            $invoice->update(['late_fee_checked_at' => now()]);
+            $lease = $invoice->lease;
+            $value = (float) $lease->late_fee_value;
+            $fee = match ($lease->late_fee_type) {
+                'fixed' => (int) round($value * 100),
+                'percentage' => (int) round($invoice->balance_minor * $value / 100),
+                default => 0,
+            };
+            if ($fee < 1 || $invoice->created_at->toDateString() > $invoice->due_at->toDateString()) {
+                return 0;
+            }
+            $this->ledger->addLine($invoice, 'late_fee', 'Recargo por mora', $fee);
+            $this->audit($lease, 'billing.late_fee_applied', ['invoice' => $invoice->code, 'late_fee_minor' => $fee]);
+
+            return 1;
+        }));
     }
 
     private function audit(Lease $lease, string $action, array $after): void

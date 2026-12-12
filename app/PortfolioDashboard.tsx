@@ -13,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ApiContract, ApiInvoice, ApiProperty, DashboardSummary } from "./api";
+import { formatMoney as money } from "./billingLabels";
 
 type Target = "propiedades" | "pagos" | "contratos" | "tickets";
 type RentState = "overdue" | "partial" | "pending" | "paid" | "none" | "available" | "maintenance";
@@ -33,15 +34,6 @@ const seriesColors = {
   light: { income: "#257de0", expenses: "#f47230", grid: "#e6e9f0", text: "#59647a" },
   dark: { income: "#338ced", expenses: "#e76624", grid: "#2a3347", text: "#a3aec0" },
 };
-
-function money(minor: number, currency: string) {
-  return new Intl.NumberFormat("es-ES", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-    useGrouping: "always",
-  } as unknown as Intl.NumberFormatOptions).format(minor / 100);
-}
 
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;

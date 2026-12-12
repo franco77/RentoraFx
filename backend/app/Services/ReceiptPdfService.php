@@ -28,7 +28,9 @@ class ReceiptPdfService
             $logoDataUrl = null;
         }
 
-        $payments = $invoice->payments;
+        $payments = $invoice->payments->where('status', 'succeeded')->values();
+        $charges = $invoice->lines()->where('type', '!=', 'late_fee')->get();
+        $uniformTax = $charges->map(fn ($line) => (float) $line->tax_rate)->unique()->count() <= 1;
         $paidMinor = $payments->sum('amount_minor');
         $taxName = Str::limit((string) data_get($settings, 'tax.name', 'Impuesto'), 40, '');
         $taxRate = (float) data_get($invoice->fiscal_snapshot, 'tax_rate', 0);
@@ -44,7 +46,12 @@ class ReceiptPdfService
             'footerText' => Str::limit((string) data_get($settings, 'documents.footer_text', 'Documento generado por Rentora'), 160, ''),
             'receiptFormat' => (string) data_get($settings, 'tax.receipt_format', 'Clasico profesional'),
             'taxName' => $taxName ?: 'Impuesto',
-            'taxRate' => $taxRate,
+            'taxRate' => $uniformTax ? $taxRate : null,
+            'charges' => $charges->map(fn ($line) => [
+                'description' => $line->description,
+                'is_rent' => $line->type === 'rent',
+                'amount' => $this->money((int) $line->unit_amount_minor, $invoice->currency),
+            ]),
             'subtotal' => $this->money((int) $invoice->subtotal_minor, $invoice->currency),
             'taxAmount' => $this->money((int) $invoice->tax_minor, $invoice->currency),
             'lateFee' => $this->money((int) $invoice->late_fee_minor, $invoice->currency),

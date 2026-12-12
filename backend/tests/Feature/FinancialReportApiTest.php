@@ -82,7 +82,7 @@ class FinancialReportApiTest extends TestCase
         ]);
         Payment::create([
             'organization_id' => $organization->id, 'invoice_id' => $invoice->id, 'amount_minor' => 125000,
-            'currency' => 'EUR', 'paid_at' => '2026-08-05 09:00:00', 'method' => 'bank_transfer', 'status' => 'confirmed',
+            'currency' => 'EUR', 'paid_at' => '2026-08-05 09:00:00', 'method' => 'bank_transfer', 'status' => 'succeeded',
         ]);
         Expense::create([
             'organization_id' => $organization->id, 'property_id' => $property->id, 'category' => 'maintenance',

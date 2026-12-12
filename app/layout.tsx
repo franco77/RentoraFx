@@ -3,6 +3,7 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import "@fontsource-variable/hanken-grotesk";
 import "./globals.css";
 import "./dashboard.css";
+import "./billing.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rentora.site"),

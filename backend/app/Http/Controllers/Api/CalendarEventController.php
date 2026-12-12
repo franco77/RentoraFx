@@ -37,6 +37,7 @@ class CalendarEventController extends Controller
             ->when($user->role === 'tenant', fn (Builder $query) => $query
                 ->where('visibility', 'tenant')
                 ->where('tenant_id', $user->id))
+            ->when($user->role === 'owner', fn (Builder $query) => $this->scopeEventsToOwner($query, $user))
             ->orderBy('starts_at')
             ->get()
             ->map(fn (CalendarEvent $event) => $this->payload($event));
@@ -105,6 +106,7 @@ class CalendarEventController extends Controller
             ->whereBetween('due_at', [$from->toDateString(), $to->toDateString()])
             ->whereIn('status', ['pending', 'overdue', 'partial'])
             ->when($user->role === 'tenant', fn (Builder $query) => $query->whereHas('lease', fn (Builder $lease) => $lease->where('tenant_id', $user->id)))
+            ->when($user->role === 'owner', fn (Builder $query) => $query->whereHas('lease.property', fn (Builder $property) => $property->where('owner_id', $user->id)))
             ->orderBy('due_at')
             ->get()
             ->map(function (Invoice $invoice) {
@@ -136,6 +138,7 @@ class CalendarEventController extends Controller
             ->whereBetween('end_date', [$from->toDateString(), $to->toDateString()])
             ->whereIn('status', ['active', 'renewal_draft'])
             ->when($user->role === 'tenant', fn (Builder $query) => $query->where('tenant_id', $user->id))
+            ->when($user->role === 'owner', fn (Builder $query) => $query->whereHas('property', fn (Builder $property) => $property->where('owner_id', $user->id)))
             ->orderBy('end_date')
             ->get()
             ->map(function (Lease $lease) {
@@ -179,13 +182,14 @@ class CalendarEventController extends Controller
     private function ensureReferencesAreVisible(User $user, array $data): void
     {
         if (isset($data['property_id'])) {
-            Property::query()->where('organization_id', $user->organization_id)->findOrFail($data['property_id']);
+            Property::query()->where('organization_id', $user->organization_id)
+                ->when($user->role === 'owner', fn (Builder $query) => $query->where('owner_id', $user->id))->findOrFail($data['property_id']);
         }
         if (($data['visibility'] ?? null) === 'tenant') {
             abort_unless(!empty($data['tenant_id']), 422, 'Selecciona el inquilino que verá el evento.');
         }
         if (isset($data['tenant_id'])) {
-            User::query()->where('organization_id', $user->organization_id)->where('role', 'tenant')->findOrFail($data['tenant_id']);
+            User::query()->tenantsVisibleTo($user)->findOrFail($data['tenant_id']);
         }
     }
 
@@ -193,7 +197,15 @@ class CalendarEventController extends Controller
     {
         return CalendarEvent::query()
             ->where('organization_id', $user->organization_id)
+            ->when($user->role === 'owner', fn (Builder $query) => $this->scopeEventsToOwner($query, $user))
             ->findOrFail($event);
+    }
+
+    private function scopeEventsToOwner(Builder $query, User $owner): Builder
+    {
+        return $query->where(fn (Builder $visible) => $visible
+            ->where('created_by', $owner->id)
+            ->orWhereHas('property', fn (Builder $property) => $property->where('owner_id', $owner->id)));
     }
 
     private function ensureManager(User $user): void

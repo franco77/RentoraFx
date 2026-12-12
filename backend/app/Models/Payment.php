@@ -8,7 +8,7 @@ class Payment extends BaseModel
 {
     protected function casts(): array
     {
-        return ['paid_at' => 'datetime'];
+        return ['paid_at' => 'datetime', 'reversed_at' => 'datetime'];
     }
 
     public function invoice(): BelongsTo

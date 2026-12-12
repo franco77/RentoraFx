@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useState } from "react";
 import { CircleDollarSign, LoaderCircle, Save, X } from "lucide-react";
 import { ApiError } from "./api";
 import type { ApiContract, PaymentPayload } from "./api";
+import { methodLabels } from "./billingLabels";
 
 type OpenInvoice = {
   id: string;
@@ -163,18 +164,8 @@ export default function PaymentFormModal({
           <div className="field-group">
             <label htmlFor="payment-method">Método</label>
             <select id="payment-method" name="method" defaultValue={methods[0]} disabled={!methods.length}>
-              {{
-                bank_transfer: "Transferencia",
-                card: "Tarjeta",
-                direct_debit: "Domiciliación",
-                cash: "Efectivo",
-              } && methods.map((method) => (
-                <option value={method} key={method}>{{
-                  bank_transfer: "Transferencia",
-                  card: "Tarjeta",
-                  direct_debit: "Domiciliación",
-                  cash: "Efectivo",
-                }[method]}</option>
+              {methods.map((method) => (
+                <option value={method} key={method}>{methodLabels[method]}</option>
               ))}
             </select>
           </div>

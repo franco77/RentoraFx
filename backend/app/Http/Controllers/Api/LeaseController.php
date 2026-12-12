@@ -8,6 +8,7 @@ use App\Models\Property;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\ContractPdfService;
+use App\Services\DepositService;
 use App\Services\LeaseInvoiceGenerator;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,7 @@ class LeaseController extends Controller
     public function __construct(
         private readonly LeaseInvoiceGenerator $invoiceGenerator,
         private readonly ContractPdfService $contractPdf,
+        private readonly DepositService $deposits,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -249,6 +251,7 @@ class LeaseController extends Controller
             $this->ensurePropertyCanBeRented($property, $renewal->id);
 
             $renewal->update(['status' => 'active']);
+            $this->deposits->transfer($previous, $renewal, $request->user());
             $property->update(['status' => 'rented']);
             $generated = $this->invoiceGenerator->generateThrough($renewal);
             $this->audit($request, 'lease.renewal_activated', $renewal, null, [
@@ -290,8 +293,7 @@ class LeaseController extends Controller
     private function tenant(User $user, string $tenantId): User
     {
         return User::query()
-            ->where('organization_id', $user->organization_id)
-            ->where('role', 'tenant')
+            ->tenantsVisibleTo($user)
             ->where('status', 'active')
             ->findOrFail($tenantId);
     }
@@ -393,8 +395,9 @@ class LeaseController extends Controller
             'property:id,owner_id,name,code,status,address_line,city,region,postal_code,country',
             'property.owner:id,name,email,phone',
             'tenant:id,name,email,phone',
-            'invoices:id,lease_id,code,period,due_at,total_minor,balance_minor,currency,status',
-            'invoices.payments:id,invoice_id,amount_minor,paid_at,method,status',
+            'invoices:id,lease_id,code,period,due_at,subtotal_minor,tax_minor,late_fee_minor,total_minor,balance_minor,currency,status',
+            'invoices.payments:id,invoice_id,amount_minor,paid_at,method,provider,status,notes,reversed_at,reversal_reason',
+            'invoices.lines:id,invoice_id,type,description,unit_amount_minor,tax_rate,total_minor',
         ];
     }
 
@@ -406,6 +409,9 @@ class LeaseController extends Controller
     private function payload(Lease $lease): array
     {
         $invoices = $lease->invoices->sortByDesc('period')->values();
+        if (request()->user()?->role === 'tenant') {
+            $invoices->each(fn ($invoice) => $invoice->payments->makeHidden('notes'));
+        }
         $balance = $invoices->whereIn('status', ['pending', 'overdue'])->sum('balance_minor');
         $expired = $lease->status === 'active' && Carbon::parse($lease->end_date)->lt(today());
 

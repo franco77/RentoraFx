@@ -53,14 +53,14 @@ class RentalBillingProcessorTest extends TestCase
 
         $result = app(RentalBillingProcessor::class)->process('2026-08-15');
 
-        $this->assertSame(['leases' => 1, 'generated' => 1, 'overdue' => 1, 'reminders' => 0, 'lease_expiries' => 0], $result);
+        $this->assertSame(['leases' => 1, 'generated' => 1, 'overdue' => 1, 'late_fees' => 0, 'reminders' => 0, 'lease_expiries' => 0], $result);
         $this->assertDatabaseCount('invoices', 2);
         $this->assertDatabaseHas('invoices', ['lease_id' => $lease->id, 'period' => '2026-07-01', 'status' => 'overdue']);
         $this->assertDatabaseHas('invoices', ['lease_id' => $lease->id, 'period' => '2026-08-01', 'status' => 'overdue']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'billing.rents_generated', 'entity_id' => $lease->id, 'actor_id' => null]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'billing.invoices_overdue', 'organization_id' => $organization->id, 'actor_id' => null]);
 
-        $this->assertSame(['leases' => 1, 'generated' => 0, 'overdue' => 0, 'reminders' => 0, 'lease_expiries' => 0], app(RentalBillingProcessor::class)->process('2026-08-15'));
+        $this->assertSame(['leases' => 1, 'generated' => 0, 'overdue' => 0, 'late_fees' => 0, 'reminders' => 0, 'lease_expiries' => 0], app(RentalBillingProcessor::class)->process('2026-08-15'));
         $this->assertDatabaseCount('invoices', 2);
     }
 

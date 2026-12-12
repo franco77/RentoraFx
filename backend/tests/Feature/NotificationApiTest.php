@@ -177,7 +177,7 @@ class NotificationApiTest extends TestCase
             'organization_id' => $organization->id,
             'user_id' => $tenant->id,
             'channel' => 'email',
-            'payload' => ['subject' => 'Renta pendiente', 'body' => 'Tu pago sigue pendiente.'],
+            'payload' => ['property_code' => 'MAD-001', 'subject' => 'Renta pendiente', 'body' => 'Tu pago sigue pendiente.'],
             'status' => 'failed',
             'scheduled_at' => now()->subMinute(),
             'failed_at' => now(),

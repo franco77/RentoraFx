@@ -14,7 +14,7 @@ Artisan::command('inspire', function () {
 Artisan::command('rentora:process-rents {--date= : Fecha de proceso (YYYY-MM-DD)}', function (RentalBillingProcessor $processor, AutomationRunMonitor $automationRunMonitor) {
     $result = $automationRunMonitor->record('rent_processing', fn (): array => $processor->process($this->option('date')));
     $this->line("Avisos de contratos próximos a vencer: {$result['lease_expiries']}");
-    $this->info("Contratos procesados: {$result['leases']} · Recibos generados: {$result['generated']} · Recibos atrasados: {$result['overdue']} · Recordatorios en cola: {$result['reminders']}");
+    $this->info("Contratos procesados: {$result['leases']} · Recibos generados: {$result['generated']} · Recibos atrasados: {$result['overdue']} · Recargos por mora: {$result['late_fees']} · Recordatorios en cola: {$result['reminders']}");
 })->purpose('Genera rentas pendientes y actualiza recibos vencidos');
 
 Artisan::command('rentora:dispatch-notifications', function (NotificationDispatcher $dispatcher, AutomationRunMonitor $automationRunMonitor) {

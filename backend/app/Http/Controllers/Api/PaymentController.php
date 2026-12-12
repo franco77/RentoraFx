@@ -7,6 +7,8 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\InvoiceLedger;
+use App\Services\PaymentReversalService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,10 +19,12 @@ use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
 {
+    public function __construct(private readonly InvoiceLedger $ledger) {}
+
     public function index(Request $request): JsonResponse
     {
         $request->validate([
-            'status' => ['nullable', Rule::in(['succeeded', 'pending', 'failed', 'refunded'])],
+            'status' => ['nullable', Rule::in(['succeeded', 'pending', 'failed', 'refunded', 'voided'])],
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'between:1,100'],
         ]);
@@ -89,17 +93,25 @@ class PaymentController extends Controller
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $balance = $invoice->balance_minor - $payment->amount_minor;
-            $invoice->update([
-                'balance_minor' => $balance,
-                'status' => $balance === 0 ? 'paid' : ($invoice->due_at->lt(today()) ? 'overdue' : 'pending'),
-            ]);
-            $this->audit($request, $payment, $invoice, $balance);
+            $this->ledger->refreshBalance($invoice);
+            $this->audit($request, $payment, $invoice, $invoice->balance_minor);
 
             return $payment;
         });
 
         return response()->json(['data' => $this->payload($payment->load($this->relations()))], 201);
+    }
+
+    /** Anula un pago manual mal registrado o reembolsa uno cobrado en línea. */
+    public function reverse(Request $request, string $payment, PaymentReversalService $reversals): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, ['admin', 'owner'], true), 403, 'No tienes permisos para anular pagos.');
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
+        $record = $reversals->reverse($this->visibleQuery($request->user())->findOrFail($payment), $request->user(), $data['reason']);
+        $record->load($this->relations());
+        $this->audit($request, $record, $record->invoice, $record->invoice->balance_minor, "payment.{$record->status}");
+
+        return response()->json(['data' => $this->payload($record)]);
     }
 
     private function visibleQuery(User $user): Builder
@@ -153,7 +165,9 @@ class PaymentController extends Controller
             'provider' => $payment->provider,
             'provider_reference' => $payment->provider_reference,
             'status' => $payment->status,
-            'notes' => $payment->notes,
+            'notes' => request()->user()?->role === 'tenant' ? null : $payment->notes,
+            'reversed_at' => $payment->reversed_at,
+            'reversal_reason' => $payment->reversal_reason,
             'invoice' => $payment->invoice,
         ];
     }
@@ -169,13 +183,13 @@ class PaymentController extends Controller
         ];
     }
 
-    private function audit(Request $request, Payment $payment, Invoice $invoice, int $remainingBalance): void
+    private function audit(Request $request, Payment $payment, Invoice $invoice, int $remainingBalance, string $action = 'payment.created'): void
     {
         DB::table('audit_logs')->insert([
             'id' => (string) Str::uuid(),
             'organization_id' => $request->user()->organization_id,
             'actor_id' => $request->user()->id,
-            'action' => 'payment.created',
+            'action' => $action,
             'entity_type' => 'payment',
             'entity_id' => $payment->id,
             'ip_address' => $request->ip(),

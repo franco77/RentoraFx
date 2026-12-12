@@ -61,7 +61,7 @@ class TicketController extends Controller
         $property = $this->visibleProperty($user, $data['property_id']);
         $tenantId = $user->role === 'tenant' ? $user->id : ($data['tenant_id'] ?? null);
         abort_unless($tenantId, 422, 'Selecciona el inquilino asociado al ticket.');
-        $tenant = User::query()->where('organization_id', $user->organization_id)->where('role', 'tenant')->findOrFail($tenantId);
+        $tenant = User::query()->tenantsVisibleTo($user)->findOrFail($tenantId);
 
         $ticket = DB::transaction(function () use ($request, $data, $property, $tenant) {
             $code = $data['code'] ?? $this->newCode($request->user()->organization_id);

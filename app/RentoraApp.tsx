@@ -13,6 +13,8 @@ import RentalDashboard from "./RentalDashboard";
 import {
   ApiError,
   ApiContract,
+  DepositMovementPayload,
+  InvoiceChargePayload,
   ApiAuditLog,
   AccountProfilePayload,
   ApiCalendarEvent,
@@ -100,6 +102,12 @@ import {
   deleteExpense,
   deleteSupplier,
   deleteCalendarEvent,
+  reversePayment,
+  addInvoiceCharge,
+  removeInvoiceCharge,
+  getDeposit,
+  recordDepositMovement,
+  voidDepositMovement,
   getApiKeys,
   createApiKey,
   deleteApiKey,
@@ -335,6 +343,25 @@ export default function RentoraApp() {
     await loadPortfolio(session.access_token);
   };
 
+  const handleReversePayment = async (paymentId: string, reason: string) => {
+    await reversePayment(session.access_token, paymentId, reason);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleAddInvoiceCharge = async (invoiceId: string, payload: InvoiceChargePayload) => {
+    await addInvoiceCharge(session.access_token, invoiceId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleRemoveInvoiceCharge = async (invoiceId: string, lineId: string) => {
+    await removeInvoiceCharge(session.access_token, invoiceId, lineId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleLoadDeposit = async (contractId: string) => (await getDeposit(session.access_token, contractId)).data;
+  const handleRecordDeposit = async (contractId: string, payload: DepositMovementPayload) => (await recordDepositMovement(session.access_token, contractId, payload)).data;
+  const handleVoidDeposit = async (contractId: string, movementId: string) => (await voidDepositMovement(session.access_token, contractId, movementId)).data;
+
   const handleCreatePaymentCheckout = async (invoiceId: string, gateway: "stripe" | "mercado_pago"): Promise<CheckoutSession> => {
     return (await createPaymentCheckout(session.access_token, { invoice_id: invoiceId, gateway })).data;
   };
@@ -444,7 +471,9 @@ export default function RentoraApp() {
   };
 
   const handleChangePassword = async (payload: { current_password: string; password: string; password_confirmation: string }) => {
-    await changePassword(session.access_token, payload);
+    // La API cierra las demás sesiones y devuelve credenciales nuevas para esta.
+    const { access_token, refresh_token, token_type, expires_in, user } = await changePassword(session.access_token, payload);
+    persist({ access_token, refresh_token, token_type, expires_in, user });
   };
   const handleCreateInvitation = async (payload: { name: string; email: string; role: "owner" | "tenant" }) => createInvitation(session.access_token, payload);
   const handleLoadInvitations = async () => {
@@ -531,6 +560,12 @@ export default function RentoraApp() {
       onDeleteDocument={handleDeleteDocument}
       onDownloadDocument={handleDownloadDocument}
       onCreatePayment={handleCreatePayment}
+      onReversePayment={handleReversePayment}
+      onAddInvoiceCharge={handleAddInvoiceCharge}
+      onRemoveInvoiceCharge={handleRemoveInvoiceCharge}
+      onLoadDeposit={handleLoadDeposit}
+      onRecordDeposit={handleRecordDeposit}
+      onVoidDeposit={handleVoidDeposit}
       onCreatePaymentCheckout={handleCreatePaymentCheckout}
       onSaveSettings={handleSaveSettings}
       onCreateExpense={handleCreateExpense}

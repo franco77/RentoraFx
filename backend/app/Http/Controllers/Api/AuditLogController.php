@@ -26,6 +26,7 @@ class AuditLogController extends Controller
 
         $logs = AuditLog::query()
             ->where('organization_id', $request->user()->organization_id)
+            ->when($request->user()->role === 'owner', fn (Builder $query) => $query->where('actor_id', $request->user()->id))
             ->with('actor:id,name,email,role')
             ->when($data['action'] ?? null, fn (Builder $query, string $action) => $query->where('action', $action))
             ->when($data['entity_type'] ?? null, fn (Builder $query, string $entityType) => $query->where('entity_type', $entityType))

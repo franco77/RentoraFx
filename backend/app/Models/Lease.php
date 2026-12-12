@@ -22,6 +22,11 @@ class Lease extends BaseModel
         return $this->belongsTo(User::class, 'tenant_id');
     }
 
+    public function depositMovements(): HasMany
+    {
+        return $this->hasMany(DepositMovement::class);
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);

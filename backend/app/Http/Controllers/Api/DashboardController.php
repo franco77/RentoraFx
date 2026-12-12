@@ -47,8 +47,8 @@ class DashboardController extends Controller
         $months = $this->cashflow((clone $payments), (clone $expenses));
         $alerts = $this->alerts($user, (clone $invoices), (clone $tickets));
         $activity = $this->activity((clone $payments), (clone $expenses), (clone $tickets));
-        $income = $user->role === 'tenant' ? 0 : $payments->sum('amount_minor');
-        $expenseTotal = $expenses->sum('amount_minor');
+        $income = $user->role === 'tenant' ? 0 : (int) $payments->sum('amount_minor');
+        $expenseTotal = (int) $expenses->sum('amount_minor');
 
         return response()->json(['data' => [
             'properties' => [
@@ -60,7 +60,7 @@ class DashboardController extends Controller
             'finance' => [
                 'income_minor' => $income,
                 'expenses_minor' => $expenseTotal,
-                'receivable_minor' => $invoices->sum('balance_minor'),
+                'receivable_minor' => (int) $invoices->sum('balance_minor'),
                 'net_minor' => $income - $expenseTotal,
                 'currency' => $user->organization->currency,
             ],
