@@ -95,6 +95,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => 'prefer',
+            // Laravel escribe las fechas en UTC y sin zona: la sesión debe usar la misma.
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [

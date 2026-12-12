@@ -8,6 +8,7 @@ use App\Models\Lease;
 use App\Models\Property;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\DocumentStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,17 +44,25 @@ class DocumentController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, DocumentStorage $storage): JsonResponse
     {
-        $this->ensureManager($request->user());
+        // El inquilino solo puede adjuntar fotos o PDF a sus propias incidencias.
+        $isTenant = $request->user()->role === 'tenant';
+        if (! $isTenant || ! $request->filled('ticket_id')) {
+            $this->ensureManager($request->user());
+        }
         $data = $request->validate([
-            'file' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx'],
+            'file' => ['required', 'file', 'max:10240', $isTenant ? 'mimes:pdf,jpg,jpeg,png,webp' : 'mimes:pdf,jpg,jpeg,png,webp,doc,docx'],
             'type' => ['required', Rule::in($this->types())],
             'lease_id' => ['nullable', 'uuid'],
             'property_id' => ['nullable', 'uuid'],
             'tenant_id' => ['nullable', 'uuid'],
             'ticket_id' => ['nullable', 'uuid'],
         ]);
+
+        if ($isTenant) {
+            $data = array_intersect_key($data, array_flip(['file', 'type', 'ticket_id']));
+        }
 
         $lease = isset($data['lease_id'])
             ? $this->visibleLeaseQuery($request->user())->findOrFail($data['lease_id'])
@@ -67,6 +76,7 @@ class DocumentController extends Controller
         $ticket = isset($data['ticket_id'])
             ? $this->visibleTicketQuery($request->user())->findOrFail($data['ticket_id'])
             : null;
+        abort_if($isTenant && $ticket->status === 'closed', 422, 'La incidencia está cerrada y no admite más archivos.');
         $property = $ticket?->property ?? $property;
         $tenant = $ticket?->tenant ?? $tenant;
 
@@ -83,44 +93,13 @@ class DocumentController extends Controller
             return response()->json(['message' => 'Vincula el documento a un contrato, propiedad, inquilino o incidencia.'], 422);
         }
 
-        $file = $data['file'];
-        $documentId = (string) Str::uuid();
-        $extension = strtolower($file->getClientOriginalExtension());
-        $storageKey = $file->storeAs(
-            "organizations/{$request->user()->organization_id}/documents/{$documentId}",
-            Str::uuid().($extension ? ".{$extension}" : ''),
-            'local'
-        );
-
-        abort_if($storageKey === false, 500, 'No se pudo almacenar el documento.');
-
-        try {
-            $document = DB::transaction(function () use ($request, $file, $data, $documentId, $storageKey, $property, $lease, $tenant, $ticket) {
-                $document = new Document([
-                    'organization_id' => $request->user()->organization_id,
-                    'property_id' => $property?->id,
-                    'lease_id' => $lease?->id,
-                    'tenant_id' => $tenant?->id,
-                    'ticket_id' => $ticket?->id,
-                    'type' => $data['type'],
-                    'name' => Str::limit($file->getClientOriginalName(), 220, ''),
-                    'storage_key' => $storageKey,
-                    'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
-                    'size_bytes' => $file->getSize(),
-                    'checksum_sha256' => hash_file('sha256', $file->getRealPath()),
-                    'uploaded_by' => $request->user()->id,
-                    'scan_status' => 'unscanned',
-                ]);
-                $document->id = $documentId;
-                $document->save();
-                $this->audit($request, 'document.created', $document, null, $this->payload($document->load($this->relations())));
-
-                return $document;
-            });
-        } catch (\Throwable $exception) {
-            Storage::disk('local')->delete($storageKey);
-            throw $exception;
-        }
+        $document = $storage->store($data['file'], $request->user(), [
+            'property_id' => $property?->id,
+            'lease_id' => $lease?->id,
+            'tenant_id' => $tenant?->id,
+            'ticket_id' => $ticket?->id,
+            'type' => $data['type'],
+        ], fn (Document $document) => $this->audit($request, 'document.created', $document, null, $this->payload($document->load($this->relations()))));
 
         return response()->json(['data' => $this->payload($document->load($this->relations()))], 201);
     }
@@ -200,6 +179,7 @@ class DocumentController extends Controller
         return Ticket::query()
             ->where('organization_id', $user->organization_id)
             ->when($user->role === 'owner', fn (Builder $query) => $query->whereHas('property', fn (Builder $property) => $property->where('owner_id', $user->id)))
+            ->when($user->role === 'tenant', fn (Builder $query) => $query->where('tenant_id', $user->id))
             ->with(['property', 'tenant']);
     }
 

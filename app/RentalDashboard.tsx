@@ -8,6 +8,7 @@ import {
   Bell,
   Building2,
   CalendarDays,
+  CalendarX2,
   ChevronLeft,
   Check,
   ChevronRight,
@@ -18,7 +19,6 @@ import {
   FileSignature,
   FilePlus2,
   FileText,
-  Gauge,
   Handshake,
   Headphones,
   Home,
@@ -53,8 +53,11 @@ import TenantFormModal from "./TenantFormModal";
 import ContractFormModal from "./ContractFormModal";
 import DepositModal from "./DepositModal";
 import InvoiceDetailModal from "./InvoiceDetailModal";
+import RentAdjustmentModal from "./RentAdjustmentModal";
+import { OverduePanel, OwnerStatementPanel } from "./ReportPanels";
+import TerminateContractModal from "./TerminateContractModal";
 import PaymentFormModal from "./PaymentFormModal";
-import { formatMoney } from "./billingLabels";
+import { formatMoney, todayKey } from "./billingLabels";
 import ExpenseFormModal from "./ExpenseFormModal";
 import SupplierFormModal from "./SupplierFormModal";
 import TicketFormModal from "./TicketFormModal";
@@ -71,6 +74,10 @@ import type {
   ApiAuditLog,
   ApiContract,
   ApiDeposit,
+  OwnerStatement,
+  PaymentReportPayload,
+  RentAdjustmentPayload,
+  TerminationSettlement,
   DepositMovementPayload,
   InvoiceChargePayload,
   ApiDocument,
@@ -156,6 +163,15 @@ type RentalDashboardProps = {
   onDownloadDocument: (document: ApiDocument) => Promise<void>;
   onCreatePayment: (payload: PaymentPayload) => Promise<void>;
   onReversePayment: (paymentId: string, reason: string) => Promise<void>;
+  onReportPayment: (payload: PaymentReportPayload) => Promise<void>;
+  onConfirmPayment: (paymentId: string) => Promise<void>;
+  onRejectPayment: (paymentId: string, reason: string) => Promise<void>;
+  onPreviewTermination: (contractId: string, lastDay: string) => Promise<TerminationSettlement>;
+  onTerminateContract: (contractId: string, lastDay: string, reason: string) => Promise<void>;
+  onAddRentAdjustment: (contractId: string, payload: RentAdjustmentPayload) => Promise<void>;
+  onRemoveRentAdjustment: (contractId: string, adjustmentId: string) => Promise<void>;
+  onLoadOwnerStatement: (month: string, ownerId?: string) => Promise<OwnerStatement>;
+  onDownloadOwnerStatement: (month: string, ownerId?: string) => Promise<void>;
   onAddInvoiceCharge: (invoiceId: string, payload: InvoiceChargePayload) => Promise<void>;
   onRemoveInvoiceCharge: (invoiceId: string, lineId: string) => Promise<void>;
   onLoadDeposit: (contractId: string) => Promise<ApiDeposit>;
@@ -300,7 +316,7 @@ function Status({ value }: { value: string }) {
     ? "success"
     : /Atrasado|Alta/.test(value)
       ? "danger"
-      : /Pendiente|Vence|Media|proceso/.test(value)
+      : /Pendiente|Vence|Media|proceso|Por confirmar|Fin programado/.test(value)
         ? "warning"
         : "neutral";
   return (
@@ -365,6 +381,7 @@ function TenantPortalView({
   const [downloadingContract, setDownloadingContract] = useState(false);
   const [contractDownloadError, setContractDownloadError] = useState("");
   const activeContract = (contracts ?? []).find((contract) => contract.status === "active") ?? (contracts ?? [])[0];
+  const upcomingRent = activeContract?.rent_adjustments.find((adjustment) => adjustment.effective_from.slice(0, 10) > todayKey());
   const invoices = (contracts ?? []).flatMap((contract) => contract.invoices);
   const openInvoices = invoices.filter((invoice) => invoice.balance_minor > 0);
   const overdueInvoices = openInvoices.filter((invoice) => invoice.status === "overdue");
@@ -390,9 +407,9 @@ function TenantPortalView({
       <section className="row g-3 mt-1">
         <div className="col-12 col-xl-7">
           <article className="content-card tenant-contract-card h-100">
-            <div className="section-head"><div><span>MI CONTRATO</span><h3>{activeContract?.code ?? "Sin contrato activo"}</h3></div>{activeContract && <div className="tenant-contract-head-actions"><Status value={activeContract.status === "active" ? "Activo" : "Vencido"} /><button className="btn-outline-finance" type="button" disabled={downloadingContract} onClick={async () => { setDownloadingContract(true); setContractDownloadError(""); try { await onDownloadContract(activeContract); } catch { setContractDownloadError("No se pudo generar el contrato. Inténtalo de nuevo."); } finally { setDownloadingContract(false); } }}>{downloadingContract ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />} Descargar PDF</button></div>}</div>
+            <div className="section-head"><div><span>MI CONTRATO</span><h3>{activeContract?.code ?? "Sin contrato activo"}</h3></div>{activeContract && <div className="tenant-contract-head-actions"><Status value={{ active: "Activo", expired: "Vencido", terminated: "Finalizado", draft: "Borrador" }[activeContract.status]} /><button className="btn-outline-finance" type="button" disabled={downloadingContract} onClick={async () => { setDownloadingContract(true); setContractDownloadError(""); try { await onDownloadContract(activeContract); } catch { setContractDownloadError("No se pudo generar el contrato. Inténtalo de nuevo."); } finally { setDownloadingContract(false); } }}>{downloadingContract ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />} Descargar PDF</button></div>}</div>
             {contractDownloadError && <div className="table-action-error mt-2">{contractDownloadError}</div>}
-            {activeContract ? <div className="tenant-contract-grid"><div><span>Propiedad</span><strong>{activeContract.property.name}</strong><small>{activeContract.property.code}</small></div><div><span>Renta mensual</span><strong>{formatMoney(activeContract.monthly_rent_minor, activeContract.currency)}</strong><small>Día {activeContract.billing_day} de cada mes</small></div><div><span>Vigencia</span><strong>{formatDate(activeContract.end_date)}</strong><small>Inicio: {formatDate(activeContract.start_date)}</small></div><div><span>Depósito</span><strong>{formatMoney(activeContract.deposit_minor, activeContract.currency)}</strong><small>Registrado en el contrato</small></div></div> : <div className="table-empty"><FileSignature size={25} /><strong>No hay un contrato asociado</strong><small>Contacta al propietario o administrador.</small></div>}
+            {activeContract ? <div className="tenant-contract-grid"><div><span>Propiedad</span><strong>{activeContract.property.name}</strong><small>{activeContract.property.code}</small></div><div><span>Renta mensual</span><strong>{formatMoney(activeContract.monthly_rent_minor, activeContract.currency)}</strong><small>{upcomingRent ? `Desde el ${formatDate(upcomingRent.effective_from)}: ${formatMoney(upcomingRent.new_rent_minor, activeContract.currency)}` : `Día ${activeContract.billing_day} de cada mes`}</small></div><div><span>Vigencia</span><strong>{formatDate(activeContract.end_date)}</strong><small>Inicio: {formatDate(activeContract.start_date)}</small></div><div><span>Depósito</span><strong>{formatMoney(activeContract.deposit_minor, activeContract.currency)}</strong><small>Registrado en el contrato</small></div></div> : <div className="table-empty"><FileSignature size={25} /><strong>No hay un contrato asociado</strong><small>Contacta al propietario o administrador.</small></div>}
           </article>
         </div>
         <div className="col-12 col-xl-5">
@@ -1023,6 +1040,8 @@ function ContractsView({
   onGenerate,
   onDownloadPdf,
   onDeposit,
+  onAdjustRent,
+  onTerminate,
 }: {
   data: ApiContract[] | null;
   currency: string;
@@ -1033,9 +1052,11 @@ function ContractsView({
   onGenerate: (contract: ApiContract) => Promise<void>;
   onDownloadPdf: (contract: ApiContract) => Promise<void>;
   onDeposit: (contract: ApiContract) => void;
+  onAdjustRent: (contract: ApiContract) => void;
+  onTerminate: (contract: ApiContract) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "active" | "draft" | "expired">("all");
+  const [filter, setFilter] = useState<"all" | "active" | "draft" | "expired" | "terminated">("all");
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
@@ -1053,6 +1074,7 @@ function ContractsView({
     return matchesFilter && (term === "" || [contract.code, contract.property.name, contract.tenant.name].some((value) => value.toLocaleLowerCase("es").includes(term)));
   });
   const statusLabel = (contract: ApiContract) => {
+    if (contract.status === "active" && contract.terminated_on) return "Fin programado";
     if (contract.status === "active") return contract.end_date <= new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10) ? "Vence pronto" : "Activo";
     return { draft: "Borrador", expired: "Vencido", terminated: "Finalizado" }[contract.status];
   };
@@ -1120,6 +1142,7 @@ function ContractsView({
               { key: "active" as const, label: "Activos", count: active },
               { key: "draft" as const, label: "Borradores", count: draft },
               { key: "expired" as const, label: "Vencidos", count: rows.filter((contract) => contract.status === "expired").length },
+              { key: "terminated" as const, label: "Finalizados", count: rows.filter((contract) => contract.status === "terminated").length },
             ].map((tab) => (
               <button key={tab.key} className={filter === tab.key ? "active" : ""} onClick={() => setFilter(tab.key)}>{tab.label} {tab.count}</button>
             ))}
@@ -1166,9 +1189,11 @@ function ContractsView({
                     <div className="row-actions">
                       <button className="icon-action" aria-label={`Descargar contrato ${contract.code}`} title="Descargar contrato PDF" disabled={workingId === contract.id} onClick={() => void execute(contract, "pdf")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />}</button>
                       {contract.deposit_minor > 0 && <button className="icon-action" aria-label={`Ver el depósito de ${contract.code}`} title="Depósito" onClick={() => onDeposit(contract)}><PiggyBank size={15} /></button>}
+                      {contract.status === "active" && <button className="icon-action" aria-label={`Actualizar la renta de ${contract.code}`} title="Actualizar la renta" onClick={() => onAdjustRent(contract)}><TrendingUp size={15} /></button>}
                       <button className="icon-action" aria-label={`Editar ${contract.code}`} title="Editar" onClick={() => onEdit(contract)}><Pencil size={15} /></button>
                       {contract.status === "active" && <button className="icon-action" aria-label={`Generar recibos de ${contract.code}`} title="Generar recibos" disabled={workingId === contract.id} onClick={() => void execute(contract, "generate")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <ReceiptText size={15} />}</button>}
                       {contract.status !== "draft" && <button className="icon-action" aria-label={`Crear renovación de ${contract.code}`} title="Crear borrador de renovación" disabled={workingId === contract.id} onClick={() => void execute(contract, "renew")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <FilePlus2 size={15} />}</button>}
+                      {(contract.status === "active" || contract.status === "expired") && <button className="icon-action danger" aria-label={`Finalizar ${contract.code}`} title="Finalizar contrato" onClick={() => onTerminate(contract)}><CalendarX2 size={15} /></button>}
                       {contract.status === "draft" && contract.previous_lease_id && <button className="icon-action" aria-label={`Activar renovación ${contract.code}`} title="Activar renovación" disabled={workingId === contract.id} onClick={() => void execute(contract, "activate")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}</button>}
                       {contract.status === "draft" && <button className="icon-action danger" aria-label={`Eliminar ${contract.code}`} title="Eliminar borrador" disabled={workingId === contract.id} onClick={() => void execute(contract, "delete")}>{workingId === contract.id ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}</button>}
                     </div>
@@ -1358,7 +1383,7 @@ function PaymentsView({
   onOpenInvoice: (invoiceId: string) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "paid" | "overdue" | "review">("all");
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [downloadingReceipt, setDownloadingReceipt] = useState<string | null>(null);
@@ -1369,8 +1394,10 @@ function PaymentsView({
   const pending = rows.filter((invoice) => invoice.status === "pending");
   const overdue = rows.filter((invoice) => invoice.status === "overdue");
   const paid = rows.filter((invoice) => invoice.status === "paid");
+  const inReview = (invoice: (typeof rows)[number]) => invoice.payments?.some((payment) => payment.status === "pending") ?? false;
+  const review = rows.filter(inReview);
   const filteredRows = rows.filter((invoice) => {
-    const matchesFilter = filter === "all" || invoice.status === filter;
+    const matchesFilter = filter === "all" || (filter === "review" ? inReview(invoice) : invoice.status === filter);
     const term = search.trim().toLocaleLowerCase("es");
     return matchesFilter && (term === "" || [invoice.code, invoice.contract.tenant.name, invoice.contract.property.name].some((value) => value.toLocaleLowerCase("es").includes(term)));
   });
@@ -1482,6 +1509,7 @@ function PaymentsView({
               { key: "pending" as const, label: "Pendientes", count: pending.length },
               { key: "paid" as const, label: "Pagados", count: paid.length },
               { key: "overdue" as const, label: "Atrasados", count: overdue.length },
+              ...(review.length > 0 ? [{ key: "review" as const, label: "Por confirmar", count: review.length }] : []),
             ].map((tab) => <button key={tab.key} className={filter === tab.key ? "active" : ""} onClick={() => setFilter(tab.key)}>{tab.label} {tab.count}</button>)}
           </div>
           <div className="toolbar-actions"><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar recibo o inquilino..." /></label></div>
@@ -1515,7 +1543,7 @@ function PaymentsView({
                     <strong className={invoice.balance_minor > 0 ? "text-danger" : ""}>{formatMoney(invoice.balance_minor || invoice.total_minor, invoice.currency)}</strong>
                   </td>
                   <td>
-                    <Status value={statusLabel(invoice.status)} />
+                    <Status value={inReview(invoice) ? "Por confirmar" : statusLabel(invoice.status)} />
                   </td>
                   <td>
                     <div className="row-actions justify-content-end">
@@ -1524,6 +1552,7 @@ function PaymentsView({
                           {checkingOut === `${invoice.id}:${gateway}` ? <LoaderCircle className="spin" size={16} /> : <CircleDollarSign size={16} />}
                         </button>
                       ))}
+                      {isTenant && invoice.balance_minor > 0 && !inReview(invoice) && <button className="icon-action" onClick={() => onOpenInvoice(invoice.id)} title="Comunicar un pago" aria-label={`Comunicar un pago del recibo ${invoice.code}`}><WalletCards size={16} /></button>}
                       <button className="icon-action" onClick={() => onOpenInvoice(invoice.id)} title="Ver cargos y pagos" aria-label={`Ver cargos y pagos del recibo ${invoice.code}`}><Eye size={16} /></button>
                       <button className="icon-action" onClick={() => void downloadReceipt(invoice)} disabled={downloadingReceipt !== null} title="Descargar recibo PDF" aria-label={`Descargar recibo ${invoice.code} en PDF`}>{downloadingReceipt === invoice.id ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}</button>
                     </div>
@@ -1747,6 +1776,9 @@ function TicketCard({
 }
 
 function ReportsView({
+  user,
+  onLoadOwnerStatement,
+  onDownloadOwnerStatement,
   summary,
   expenses,
   properties,
@@ -1754,6 +1786,9 @@ function ReportsView({
   suppliers,
   onExport,
 }: {
+  user: AuthUser;
+  onLoadOwnerStatement: (month: string, ownerId?: string) => Promise<OwnerStatement>;
+  onDownloadOwnerStatement: (month: string, ownerId?: string) => Promise<void>;
   summary: DashboardSummary | null;
   expenses: ApiExpense[] | null;
   properties: ApiProperty[] | null;
@@ -1809,44 +1844,6 @@ function ReportsView({
       setExporting(false);
     }
   };
-  const reportCards = [
-    {
-      icon: CircleDollarSign,
-      title: "Ingresos y gastos",
-      desc: "Flujo de caja consolidado por propiedad y periodo.",
-      updated: "Actualizado hoy",
-    },
-    {
-      icon: Gauge,
-      title: "Rentabilidad",
-      desc: "ROI bruto y neto, cap rate y evolución patrimonial.",
-      updated: "Actualizado hoy",
-    },
-    {
-      icon: KeyRound,
-      title: "Ocupación",
-      desc: "Ocupación, vacancia y rotación de cada unidad.",
-      updated: "Actualizado ayer",
-    },
-    {
-      icon: AlertTriangle,
-      title: "Morosidad",
-      desc: "Saldos pendientes, antigüedad y tasa de recuperación.",
-      updated: "Actualizado hoy",
-    },
-    {
-      icon: Wrench,
-      title: "Mantenimiento",
-      desc: "Costes, frecuencia, proveedores y tiempos de resolución.",
-      updated: "Actualizado ayer",
-    },
-    {
-      icon: FileSignature,
-      title: "Contratos",
-      desc: "Vencimientos, renovaciones e incrementos de renta.",
-      updated: "Actualizado hoy",
-    },
-  ];
   return (
     <>
       <section className="report-highlight">
@@ -1878,23 +1875,8 @@ function ReportsView({
         </div>
         {!periodIsValid && <p className="report-filter-error">La fecha “Desde” no puede ser posterior a “Hasta”.</p>}
       </section>
-      <div className="report-grid">
-        {reportCards.map(({ icon: Icon, title, desc, updated }) => (
-          <article className="report-card" key={title}>
-            <span className="report-icon">
-              <Icon size={20} />
-            </span>
-            <div>
-              <h3>{title}</h3>
-              <p>{desc}</p>
-              <small>{updated}</small>
-            </div>
-            <button disabled={!periodIsValid || exporting} onClick={() => void exportReport()}>
-              <Download size={16} /> {exporting ? "Generando…" : "Exportar"}
-            </button>
-          </article>
-        ))}
-      </div>
+      <OwnerStatementPanel user={user} properties={properties} onLoad={onLoadOwnerStatement} onDownload={onDownloadOwnerStatement} />
+      <OverduePanel contracts={contracts} currency={currency} />
       <article className="content-card report-property-analysis">
         <div className="section-head"><div><span>RENTABILIDAD POR PROPIEDAD</span><h3>Flujo neto y retorno registrado</h3></div><small>Basado en cobros confirmados y gastos contabilizados</small></div>
         {properties === null || contracts === null || expenses === null ? <div className="table-empty compact"><LoaderCircle className="spin" size={20} /></div> : propertyFinancials.length === 0 ? <div className="table-empty compact"><BarChart3 size={24} /><strong>Aún no hay propiedades para analizar</strong></div> : <div className="report-property-table-wrap"><table className="report-property-table" aria-label="Rentabilidad por propiedad"><thead><tr><th scope="col">Propiedad</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Flujo neto</th><th scope="col">ROI sobre compra</th></tr></thead><tbody>{propertyFinancials.map(({ property, income: propertyIncome, expenses: propertyExpenses, net: propertyNet, roi }) => <tr key={property.id}><td className="report-property-name"><strong>{property.name}</strong><small>{property.code}</small></td><td className="amount-positive">{formatMoney(propertyIncome, currency)}</td><td className="amount-negative">{formatMoney(propertyExpenses, currency)}</td><td className={propertyNet >= 0 ? "amount-positive" : "amount-negative"}>{formatMoney(propertyNet, currency)}</td><td className="report-property-roi">{roi === null ? "Sin coste de compra" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 2 })}%`}</td></tr>)}</tbody></table></div>}
@@ -2515,7 +2497,9 @@ function SettingsView({
                 "lease.renewal_activated": "Renovación activada", "lease.renewal_replaced": "Contrato sustituido por renovación",
                 "billing.rents_generated": "Rentas generadas automáticamente", "billing.invoices_overdue": "Recibos marcados como atrasados",
                 "notification.reminders_queued": "Recordatorios de renta en cola", "notification.lease_expiry_queued": "Avisos de vencimiento de contrato en cola", "notification.read": "Notificación marcada como leída", "notification.read_all": "Notificaciones marcadas como leídas",
-                "report.financial_exported": "Reporte financiero exportado",
+                "report.financial_exported": "Reporte financiero exportado", "report.owner_statement_downloaded": "Liquidación al propietario descargada",
+                "lease.terminated": "Contrato finalizado", "lease.closed": "Contrato cerrado en su fecha", "lease.rent_adjusted": "Renta actualizada", "lease.rent_adjustment_removed": "Actualización de renta quitada",
+                "payment.reported": "Pago comunicado por el inquilino", "payment.confirmed": "Pago comunicado confirmado", "payment.rejected": "Pago comunicado rechazado",
                 "payment.created": "Pago registrado", "payment.voided": "Pago anulado", "payment.refunded": "Pago reembolsado", "payment.online_confirmed": "Pago en línea confirmado", "invoice.charge_added": "Cargo añadido a un recibo", "invoice.charge_removed": "Cargo quitado de un recibo", "billing.late_fee_applied": "Recargo por mora aplicado", "deposit.received": "Depósito cobrado", "deposit.deduction": "Deducción del depósito", "deposit.returned": "Depósito devuelto", "deposit.voided": "Movimiento de depósito anulado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
                 "ticket.created": "Ticket creado", "ticket.updated": "Ticket actualizado", "ticket.message_created": "Mensaje de ticket enviado",
                 "document.created": "Documento subido", "document.downloaded": "Documento descargado", "document.deleted": "Documento eliminado", "settings.updated": "Configuración actualizada",
@@ -2584,6 +2568,15 @@ export default function RentalDashboard({
   onDownloadDocument,
   onCreatePayment,
   onReversePayment,
+  onReportPayment,
+  onConfirmPayment,
+  onRejectPayment,
+  onPreviewTermination,
+  onTerminateContract,
+  onAddRentAdjustment,
+  onRemoveRentAdjustment,
+  onLoadOwnerStatement,
+  onDownloadOwnerStatement,
   onAddInvoiceCharge,
   onRemoveInvoiceCharge,
   onLoadDeposit,
@@ -2625,6 +2618,9 @@ export default function RentalDashboard({
 }: RentalDashboardProps) {
   const [invoiceDetailId, setInvoiceDetailId] = useState<string | null>(null);
   const [depositContract, setDepositContract] = useState<ApiContract | null>(null);
+  const [terminatingContract, setTerminatingContract] = useState<ApiContract | null>(null);
+  const [rentContractId, setRentContractId] = useState<string | null>(null);
+  const rentContract = liveContracts?.find((contract) => contract.id === rentContractId);
   // Se busca en los datos vivos para que el detalle refleje cada cambio.
   const invoiceContract = liveContracts?.find((contract) => contract.invoices.some((invoice) => invoice.id === invoiceDetailId));
   const invoiceDetail = invoiceContract?.invoices.find((invoice) => invoice.id === invoiceDetailId);
@@ -3128,6 +3124,8 @@ export default function RentalDashboard({
               onGenerate={generateContractRents}
               onDownloadPdf={onDownloadContract}
               onDeposit={setDepositContract}
+              onAdjustRent={(contract) => setRentContractId(contract.id)}
+              onTerminate={setTerminatingContract}
             />
           )}
           {page === "documentos" && (
@@ -3162,7 +3160,7 @@ export default function RentalDashboard({
             <TicketsView data={liveTickets} onOpen={setTicketDetail} />
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
-          {page === "reportes" && <ReportsView summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
+          {page === "reportes" && <ReportsView user={user} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
           {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} />}
         </div>
       </main>
@@ -3270,7 +3268,7 @@ export default function RentalDashboard({
               </button>
               <button
                 onClick={() => {
-                  notify("Recibo PDF generado");
+                  go("pagos");
                   setModalOpen(false);
                 }}
               >
@@ -3278,7 +3276,7 @@ export default function RentalDashboard({
                   <ReceiptText size={20} />
                 </span>
                 <strong>Recibo</strong>
-                <small>Generar PDF al instante</small>
+                <small>Consultar y descargar en PDF</small>
               </button>
             </div>
           </div>
@@ -3288,6 +3286,7 @@ export default function RentalDashboard({
         <PropertyFormModal
           property={propertyEditor === "new" ? null : propertyEditor}
           organization={user.organization}
+          isAdmin={user.role === "admin"}
           onClose={() => setPropertyEditor(null)}
           onSubmit={saveProperty}
         />
@@ -3317,6 +3316,10 @@ export default function RentalDashboard({
           onAddCharge={onAddInvoiceCharge}
           onRemoveCharge={onRemoveInvoiceCharge}
           onReversePayment={onReversePayment}
+          onReportPayment={async (payload) => { await onReportPayment(payload); notify("Pago comunicado. Te avisaremos cuando lo confirmen"); }}
+          onConfirmPayment={async (paymentId) => { await onConfirmPayment(paymentId); notify("Pago confirmado y saldo actualizado"); }}
+          onRejectPayment={async (paymentId, reason) => { await onRejectPayment(paymentId, reason); notify("Pago rechazado. Avisamos al inquilino"); }}
+          onDownloadDocument={onDownloadTicketEvidence}
           onClose={() => setInvoiceDetailId(null)}
         />
       )}
@@ -3328,6 +3331,22 @@ export default function RentalDashboard({
           onRecord={onRecordDeposit}
           onVoid={onVoidDeposit}
           onClose={() => setDepositContract(null)}
+        />
+      )}
+      {terminatingContract && (
+        <TerminateContractModal
+          contract={terminatingContract}
+          onPreview={onPreviewTermination}
+          onTerminate={async (contractId, lastDay, reason) => { await onTerminateContract(contractId, lastDay, reason); notify(lastDay > todayKey() ? "Finalización programada" : "Contrato finalizado"); }}
+          onClose={() => setTerminatingContract(null)}
+        />
+      )}
+      {rentContract && (
+        <RentAdjustmentModal
+          contract={rentContract}
+          onAdd={async (contractId, payload) => { await onAddRentAdjustment(contractId, payload); notify("Actualización de renta programada"); }}
+          onRemove={onRemoveRentAdjustment}
+          onClose={() => setRentContractId(null)}
         />
       )}
       {paymentEditor && (

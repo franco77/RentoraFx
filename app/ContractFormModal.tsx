@@ -92,10 +92,8 @@ export default function ContractFormModal({
     }
   };
 
-  const defaultStatus =
-    contract && ["draft", "active", "terminated"].includes(contract.status)
-      ? contract.status
-      : "draft";
+  // Un contrato vencido sigue activo hasta que se renueva o se finaliza.
+  const defaultStatus = contract?.status === "expired" ? "active" : contract?.status ?? "draft";
 
   return (
     <div
@@ -180,9 +178,12 @@ export default function ContractFormModal({
           <div className="field-group">
             <label htmlFor="contract-status">Estado</label>
             <select id="contract-status" name="status" defaultValue={defaultStatus}>
-              <option value="draft">Borrador</option>
-              <option value="active">Activo</option>
-              <option value="terminated">Finalizado</option>
+              {defaultStatus === "terminated" ? <option value="terminated">Finalizado</option> : (
+                <>
+                  {(defaultStatus === "draft" || !contract?.invoices.length) && <option value="draft">Borrador</option>}
+                  <option value="active">Activo</option>
+                </>
+              )}
             </select>
           </div>
           <div className="field-group">

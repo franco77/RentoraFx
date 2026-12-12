@@ -42,6 +42,10 @@ class LeaseApiTest extends TestCase
         $this->withToken($token)->putJson("/api/v1/contracts/{$leaseId}", [
             ...$payload,
             'status' => 'terminated',
+        ])->assertUnprocessable();
+        $this->withToken($token)->putJson("/api/v1/contracts/{$leaseId}", [...$payload, 'status' => 'draft'])->assertUnprocessable();
+        $this->withToken($token)->postJson("/api/v1/contracts/{$leaseId}/terminate", [
+            'last_day' => now('Europe/Madrid')->toDateString(), 'reason' => 'Acuerdo entre las partes',
         ])->assertOk()->assertJsonPath('data.status', 'terminated');
 
         $this->assertDatabaseHas('properties', ['id' => $property->id, 'status' => 'available']);

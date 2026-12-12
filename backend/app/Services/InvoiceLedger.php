@@ -39,6 +39,18 @@ class InvoiceLedger
         $line->delete();
     }
 
+    /** Cambia el importe de la renta conservando su impuesto y el resto de cargos. */
+    public function replaceRent(Invoice $invoice, InvoiceLine $rent, int $amountMinor, string $description): void
+    {
+        $this->applyLine($invoice, $rent, -1);
+        $rent->update([
+            'description' => $description,
+            'unit_amount_minor' => $amountMinor,
+            'total_minor' => $amountMinor + (int) round($amountMinor * (float) $rent->tax_rate / 100),
+        ]);
+        $this->applyLine($invoice, $rent, 1);
+    }
+
     public function paidMinor(Invoice $invoice): int
     {
         return (int) DB::table('payments')->where('invoice_id', $invoice->id)->where('status', 'succeeded')->sum('amount_minor');

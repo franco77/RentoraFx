@@ -276,6 +276,7 @@ export type ApiProperty = {
   area_m2?: string | null;
   market_value_minor?: number | null;
   acquisition_cost_minor?: number | null;
+  management_fee_percent?: string | number;
   features?: string[] | null;
   owner?: { id: string; name: string; email: string };
 };
@@ -295,6 +296,7 @@ export type PropertyPayload = {
   area_m2?: number | null;
   acquisition_cost_minor?: number | null;
   market_value_minor?: number | null;
+  management_fee_percent?: number;
   features?: string[];
 };
 
@@ -350,6 +352,8 @@ export type ApiInvoice = {
     paid_at: string;
     method: "cash" | "bank_transfer" | "card" | "direct_debit" | "other";
     provider?: string | null;
+    provider_reference?: string | null;
+    documents?: { id: string; name: string }[];
     status: "succeeded" | "pending" | "failed" | "refunded" | "voided";
     notes?: string | null;
     reversed_at?: string | null;
@@ -370,6 +374,41 @@ export type InvoiceChargePayload = {
   description: string;
   amount_minor: number;
   tax_rate?: number;
+};
+
+export type TerminationSettlement = {
+  last_day: string;
+  status: "active" | "terminated";
+  currency: string;
+  pending_minor: number;
+  credit_minor: number;
+  deposit_held_minor: number;
+  cancelled_invoices: number;
+};
+
+export type RentAdjustmentPayload = {
+  effective_from: string;
+  percentage?: number;
+  new_rent_minor?: number;
+  notes?: string;
+};
+
+export type PaymentReportPayload = {
+  invoice_id: string;
+  amount_minor: number;
+  paid_at: string;
+  reference?: string;
+  file?: File;
+};
+
+type StatementAmounts = { income_minor: number; fee_minor: number; expenses_minor: number; net_minor: number };
+
+export type OwnerStatement = {
+  month: string;
+  currency: string;
+  owner: { id: string; name: string; email: string };
+  properties: (StatementAmounts & { id: string; code: string; name: string; fee_percent: number })[];
+  totals: StatementAmounts;
 };
 
 export type DepositMovementPayload = {
@@ -556,6 +595,17 @@ export type ApiContract = {
   currency: string;
   terms?: { notice_days?: number; conditions?: string } | null;
   previous_lease_id?: string | null;
+  original_end_date?: string | null;
+  terminated_on?: string | null;
+  termination_reason?: string | null;
+  rent_adjustments: {
+    id: string;
+    effective_from: string;
+    previous_rent_minor: number;
+    new_rent_minor: number;
+    percentage?: string | number | null;
+    notes?: string | null;
+  }[];
   status: "draft" | "active" | "terminated" | "expired";
   invoice_count: number;
   balance_minor: number;
@@ -1162,6 +1212,64 @@ export function createPayment(
 
 export function reversePayment(token: string, paymentId: string, reason: string): Promise<{ data: { id: string; status: string } }> {
   return request(`/payments/${paymentId}/reverse`, { method: "POST", body: JSON.stringify({ reason }) }, token);
+}
+
+export async function reportPayment(token: string, payload: PaymentReportPayload): Promise<void> {
+  const form = new FormData();
+  form.append("invoice_id", payload.invoice_id);
+  form.append("amount_minor", String(payload.amount_minor));
+  form.append("paid_at", payload.paid_at);
+  if (payload.reference) form.append("reference", payload.reference);
+  if (payload.file) form.append("file", payload.file);
+  const response = await fetch(`${API_BASE_URL}/payments/reports`, {
+    method: "POST",
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+}
+
+export function confirmPayment(token: string, paymentId: string): Promise<{ data: { id: string; status: string } }> {
+  return request(`/payments/${paymentId}/confirm`, { method: "POST" }, token);
+}
+
+export function rejectPayment(token: string, paymentId: string, reason: string): Promise<{ data: { id: string; status: string } }> {
+  return request(`/payments/${paymentId}/reject`, { method: "POST", body: JSON.stringify({ reason }) }, token);
+}
+
+export function previewTermination(token: string, contractId: string, lastDay: string): Promise<{ data: TerminationSettlement }> {
+  return request(`/contracts/${contractId}/terminate/preview`, { method: "POST", body: JSON.stringify({ last_day: lastDay }) }, token);
+}
+
+export function terminateContract(token: string, contractId: string, lastDay: string, reason: string): Promise<{ data: TerminationSettlement }> {
+  return request(`/contracts/${contractId}/terminate`, { method: "POST", body: JSON.stringify({ last_day: lastDay, reason }) }, token);
+}
+
+export function addRentAdjustment(token: string, contractId: string, payload: RentAdjustmentPayload): Promise<{ data: { id: string } }> {
+  return request(`/contracts/${contractId}/rent-adjustments`, { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function removeRentAdjustment(token: string, contractId: string, adjustmentId: string): Promise<null> {
+  return request(`/contracts/${contractId}/rent-adjustments/${adjustmentId}`, { method: "DELETE" }, token);
+}
+
+const statementQuery = (month: string, ownerId?: string) => `month=${month}${ownerId ? `&owner_id=${ownerId}` : ""}`;
+
+export function getOwnerStatement(token: string, month: string, ownerId?: string): Promise<{ data: OwnerStatement }> {
+  return request(`/reports/owner-statement?${statementQuery(month, ownerId)}`, {}, token);
+}
+
+export async function downloadOwnerStatement(token: string, month: string, ownerId?: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/reports/owner-statement.pdf?${statementQuery(month, ownerId)}`, {
+    headers: { Accept: "application/pdf", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = `liquidacion-${month}.pdf`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function addInvoiceCharge(token: string, invoiceId: string, payload: InvoiceChargePayload): Promise<{ data: ApiInvoice }> {

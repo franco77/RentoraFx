@@ -33,7 +33,10 @@ class PropertyController extends Controller
                 ->orWhere('city', 'ilike', "%{$search}%"));
         });
 
-        return response()->json($query->latest()->paginate($request->integer('per_page', 15)));
+        $page = $query->latest()->paginate($request->integer('per_page', 15));
+        $page->getCollection()->each(fn (Property $property) => $this->hidePrivateFields($request->user(), $property));
+
+        return response()->json($page);
     }
 
     public function store(Request $request): JsonResponse
@@ -41,6 +44,7 @@ class PropertyController extends Controller
         $user = $request->user();
         $this->ensureManager($user);
         $data = $this->validated($request);
+        $data = $this->onlyAdminFields($user, $data);
         $data['organization_id'] = $user->organization_id;
         $data['owner_id'] = $user->role === 'owner' ? $user->id : ($data['owner_id'] ?? $user->id);
 
@@ -57,8 +61,13 @@ class PropertyController extends Controller
     public function show(Request $request, string $property): JsonResponse
     {
         $record = $this->visibleQuery($request->user())
-            ->with(['owner:id,name,email', 'leases.tenant:id,name,email'])
+            ->with([
+                'owner:id,name,email',
+                'leases' => fn ($leases) => $leases->when($request->user()->role === 'tenant', fn ($query) => $query->where('tenant_id', $request->user()->id)),
+                'leases.tenant:id,name,email',
+            ])
             ->findOrFail($property);
+        $this->hidePrivateFields($request->user(), $record);
 
         return response()->json(['data' => $record]);
     }
@@ -70,6 +79,7 @@ class PropertyController extends Controller
         $record = $this->visibleQuery($user)->findOrFail($property);
         $before = $record->toArray();
         $data = $this->validated($request, $record);
+        $data = $this->onlyAdminFields($user, $data);
         if ($user->role === 'owner') {
             unset($data['owner_id']);
         }
@@ -87,6 +97,7 @@ class PropertyController extends Controller
         $user = $request->user();
         $this->ensureManager($user);
         $record = $this->visibleQuery($user)->findOrFail($property);
+        abort_if($record->leases()->where('status', 'active')->exists(), 422, 'La propiedad tiene un contrato activo. Finalízalo antes de eliminarla.');
         $before = $record->toArray();
 
         DB::transaction(function () use ($request, $record, $before) {
@@ -107,6 +118,26 @@ class PropertyController extends Controller
         }
 
         return $query;
+    }
+
+    /** La comisión la fija el administrador; el propietario solo la consulta. */
+    private function onlyAdminFields(User $user, array $data): array
+    {
+        if ($user->role !== 'admin') {
+            unset($data['management_fee_percent']);
+        }
+
+        return $data;
+    }
+
+    private function hidePrivateFields(User $user, Property $property): void
+    {
+        if ($user->role === 'tenant') {
+            $property->makeHidden(['acquisition_cost_minor', 'market_value_minor', 'management_fee_percent']);
+            if ($property->relationLoaded('leases')) {
+                $property->leases->each(fn ($lease) => $lease->makeHidden('termination_reason'));
+            }
+        }
     }
 
     private function ensureManager(User $user): void
@@ -137,6 +168,7 @@ class PropertyController extends Controller
             'area_m2' => ['nullable', 'numeric', 'min:0'],
             'acquisition_cost_minor' => ['nullable', 'integer', 'min:0'],
             'market_value_minor' => ['nullable', 'integer', 'min:0'],
+            'management_fee_percent' => ['sometimes', 'numeric', 'between:0,100'],
             'features' => ['nullable', 'array'],
             'owner_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $user->organization_id)],
         ]);

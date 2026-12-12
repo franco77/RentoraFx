@@ -34,6 +34,8 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 **Cartera y contratos**
 - Casas, apartamentos y locales con su estado de ocupación, características y valor.
 - Contratos con renta, impuestos y recargo por mora; renovación en borrador y descarga en PDF.
+- Actualización de la renta por porcentaje o importe, con historial y aviso al inquilino.
+- Finalización anticipada con liquidación previa: saldo, importe a favor y depósito retenido.
 - Control del depósito: cobro, deducciones, devolución y traspaso a la renovación.
 - Documentos privados vinculados a contratos, propiedades, inquilinos e incidencias.
 
@@ -43,12 +45,16 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Cargos adicionales en el recibo, como suministros, comunidad o reparaciones.
 - Pagos totales o parciales, recibos en PDF y pago en línea con Stripe o Mercado Pago.
 - Anulación de pagos manuales y reembolso de pagos en línea, con motivo y registro en la auditoría.
+- Pagos comunicados por el inquilino con justificante, que el gestor confirma o rechaza.
+- Liquidación mensual al propietario en PDF, con comisión de gestión y gastos.
+- Deuda por antigüedad e inquilino.
 - Gastos por propiedad y proveedor, flujo de caja, rentabilidad y exportación a CSV.
 
 **Operación diaria**
-- Incidencias con prioridad, proveedor, presupuesto, coste final, conversación y notas internas.
+- Incidencias con prioridad, proveedor, presupuesto, coste final, conversación, notas internas y fotos del inquilino.
 - Calendario con rentas, vencimientos de contrato, visitas e inspecciones.
 - Recordatorios por correo y WhatsApp Cloud API con plantillas editables.
+- Avisos por correo de incidencias, pagos y cambios de contrato.
 
 **Administración**
 - Tres roles: administrador, propietario e inquilino, cada uno con su propia vista.
@@ -249,7 +255,9 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 ## Limitaciones conocidas
 
 - Los reembolsos en línea son siempre por el importe completo del pago.
-- Al vencer un contrato, el inmueble sigue como alquilado hasta que el contrato se finaliza o se renueva.
+- Un contrato que llega a su vencimiento deja de generar recibos, y el inmueble sigue como alquilado hasta que se finaliza o se renueva.
+- La liquidación al propietario se calcula al consultarla. Registrar o confirmar después un pago con fecha de un mes anterior cambia la liquidación de ese mes.
+- La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos, con el porcentaje vigente al consultar.
 
 ## Licencia
 

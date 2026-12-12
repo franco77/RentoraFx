@@ -15,6 +15,22 @@
 .billing-figures { margin: 0; padding: 18px 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .billing-figures dt { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 .billing-figures dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+.billing-figures-inline { padding: 0; }
+.billing-notes { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: var(--text-sm); }
+.billing-notes li + li { margin-top: 4px; }
+.billing-file { padding: 4px 0 0; display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; text-align: left; }
+.billing-review { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.statement-hint { margin-top: 4px; display: block; }
+.report-property-analysis .section-head .statement-hint { max-width: 420px; text-align: left; }
+.statement-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.statement-controls label { display: grid; gap: 5px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.statement-controls select { min-width: 190px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--surface); font-size: var(--text-sm); }
+.statement-controls .btn-outline-finance { height: 36px; }
+.report-property-table tfoot th, .report-property-table tfoot td { padding: 13px 20px; border-top: 2px solid var(--line); color: var(--ink); background: transparent; font-size: var(--text-sm); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.report-property-table tfoot th { text-align: left; text-transform: none; letter-spacing: 0; }
+.overdue-table { table-layout: auto; }
+.report-property-table.overdue-table tbody td:not(:first-child), .report-property-table.overdue-table tfoot td, .report-property-table.overdue-table th:not(:first-child) { width: auto; text-align: right; }
+.billing-form input[type="file"] { padding: 7px 10px; font-size: var(--text-sm); }
 .billing-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .billing-form h3, .billing-wide { grid-column: 1 / -1; }
 .billing-form .btn-save-property { grid-column: 1 / -1; justify-self: end; }
@@ -26,4 +42,6 @@
 @media (max-width: 560px) {
   .billing-form, .billing-figures { grid-template-columns: 1fr; }
   .billing-section, .billing-figures { padding-inline: 16px; }
+  .billing-figures-inline { padding-inline: 0; }
+  .report-property-table tfoot th, .report-property-table tfoot td { padding-inline: 14px; }
 }

@@ -103,6 +103,17 @@ import {
   deleteSupplier,
   deleteCalendarEvent,
   reversePayment,
+  reportPayment,
+  confirmPayment,
+  rejectPayment,
+  previewTermination,
+  terminateContract,
+  addRentAdjustment,
+  removeRentAdjustment,
+  getOwnerStatement,
+  downloadOwnerStatement,
+  type PaymentReportPayload,
+  type RentAdjustmentPayload,
   addInvoiceCharge,
   removeInvoiceCharge,
   getDeposit,
@@ -348,6 +359,41 @@ export default function RentoraApp() {
     await loadPortfolio(session.access_token);
   };
 
+  const handleReportPayment = async (payload: PaymentReportPayload) => {
+    await reportPayment(session.access_token, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleConfirmPayment = async (paymentId: string) => {
+    await confirmPayment(session.access_token, paymentId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleRejectPayment = async (paymentId: string, reason: string) => {
+    await rejectPayment(session.access_token, paymentId, reason);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handlePreviewTermination = async (contractId: string, lastDay: string) => (await previewTermination(session.access_token, contractId, lastDay)).data;
+
+  const handleTerminateContract = async (contractId: string, lastDay: string, reason: string) => {
+    await terminateContract(session.access_token, contractId, lastDay, reason);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleAddRentAdjustment = async (contractId: string, payload: RentAdjustmentPayload) => {
+    await addRentAdjustment(session.access_token, contractId, payload);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleRemoveRentAdjustment = async (contractId: string, adjustmentId: string) => {
+    await removeRentAdjustment(session.access_token, contractId, adjustmentId);
+    await loadPortfolio(session.access_token);
+  };
+
+  const handleLoadOwnerStatement = async (month: string, ownerId?: string) => (await getOwnerStatement(session.access_token, month, ownerId)).data;
+  const handleDownloadOwnerStatement = (month: string, ownerId?: string) => downloadOwnerStatement(session.access_token, month, ownerId);
+
   const handleAddInvoiceCharge = async (invoiceId: string, payload: InvoiceChargePayload) => {
     await addInvoiceCharge(session.access_token, invoiceId, payload);
     await loadPortfolio(session.access_token);
@@ -561,6 +607,15 @@ export default function RentoraApp() {
       onDownloadDocument={handleDownloadDocument}
       onCreatePayment={handleCreatePayment}
       onReversePayment={handleReversePayment}
+      onReportPayment={handleReportPayment}
+      onConfirmPayment={handleConfirmPayment}
+      onRejectPayment={handleRejectPayment}
+      onPreviewTermination={handlePreviewTermination}
+      onTerminateContract={handleTerminateContract}
+      onAddRentAdjustment={handleAddRentAdjustment}
+      onRemoveRentAdjustment={handleRemoveRentAdjustment}
+      onLoadOwnerStatement={handleLoadOwnerStatement}
+      onDownloadOwnerStatement={handleDownloadOwnerStatement}
       onAddInvoiceCharge={handleAddInvoiceCharge}
       onRemoveInvoiceCharge={handleRemoveInvoiceCharge}
       onLoadDeposit={handleLoadDeposit}

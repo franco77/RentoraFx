@@ -117,7 +117,17 @@ class LeaseController extends Controller
         if ($record->status === 'active' && ($record->property_id !== $property->id || $record->tenant_id !== $tenant->id)) {
             return response()->json(['message' => 'No puedes cambiar la propiedad o el inquilino de un contrato activo.'], 422);
         }
-        if ($record->invoices()->exists() && $this->financialTermsChanged($record, $data)) {
+        if ($data['status'] !== $record->status && $data['status'] === 'terminated') {
+            return response()->json(['message' => 'Usa la acción Finalizar contrato para cerrarlo y calcular su liquidación.'], 422);
+        }
+        if ($data['status'] !== $record->status && $record->status === 'terminated') {
+            return response()->json(['message' => 'Un contrato finalizado no se puede reactivar. Crea una renovación.'], 422);
+        }
+        if ($data['status'] === 'draft' && $record->status === 'active' && $record->invoices()->exists()) {
+            return response()->json(['message' => 'Un contrato con recibos no puede volver a borrador.'], 422);
+        }
+        $hasHistory = $record->invoices()->exists() || $record->terminated_on || $record->rentAdjustments()->exists();
+        if ($hasHistory && $this->financialTermsChanged($record, $data)) {
             return response()->json(['message' => 'No puedes modificar fechas, renta, impuestos o día de cobro después de generar recibos.'], 422);
         }
 
@@ -207,7 +217,7 @@ class LeaseController extends Controller
                 'code' => $this->nextRenewalCode($original),
                 'start_date' => $startDate,
                 'end_date' => $startDate->copy()->addYear()->subDay(),
-                'monthly_rent_minor' => $original->monthly_rent_minor,
+                'monthly_rent_minor' => $original->rentFor($original->end_date),
                 'deposit_minor' => $original->deposit_minor,
                 'billing_day' => $original->billing_day,
                 'late_fee_type' => $original->late_fee_type,
@@ -396,8 +406,10 @@ class LeaseController extends Controller
             'property.owner:id,name,email,phone',
             'tenant:id,name,email,phone',
             'invoices:id,lease_id,code,period,due_at,subtotal_minor,tax_minor,late_fee_minor,total_minor,balance_minor,currency,status',
-            'invoices.payments:id,invoice_id,amount_minor,paid_at,method,provider,status,notes,reversed_at,reversal_reason',
+            'invoices.payments:id,invoice_id,amount_minor,paid_at,method,provider,provider_reference,status,notes,reversed_at,reversal_reason',
+            'invoices.payments.documents:id,payment_id,name',
             'invoices.lines:id,invoice_id,type,description,unit_amount_minor,tax_rate,total_minor',
+            'rentAdjustments' => fn ($query) => $query->orderBy('effective_from'),
         ];
     }
 
@@ -409,7 +421,8 @@ class LeaseController extends Controller
     private function payload(Lease $lease): array
     {
         $invoices = $lease->invoices->sortByDesc('period')->values();
-        if (request()->user()?->role === 'tenant') {
+        $isTenant = request()->user()?->role === 'tenant';
+        if ($isTenant) {
             $invoices->each(fn ($invoice) => $invoice->payments->makeHidden('notes'));
         }
         $balance = $invoices->whereIn('status', ['pending', 'overdue'])->sum('balance_minor');
@@ -431,6 +444,13 @@ class LeaseController extends Controller
             'currency' => $lease->currency,
             'terms' => $lease->terms,
             'previous_lease_id' => $lease->previous_lease_id,
+            'original_end_date' => $lease->original_end_date,
+            'terminated_on' => $lease->terminated_on,
+            'termination_reason' => $isTenant ? null : $lease->termination_reason,
+            'rent_adjustments' => $lease->rentAdjustments->map(fn ($item) => [
+                ...$item->only(['id', 'effective_from', 'previous_rent_minor', 'new_rent_minor', 'percentage']),
+                'notes' => $isTenant ? null : $item->notes,
+            ])->values(),
             'status' => $expired ? 'expired' : $lease->status,
             'invoice_count' => $invoices->count(),
             'balance_minor' => $balance,

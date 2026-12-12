@@ -8,6 +8,7 @@ use App\Models\Property;
 use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\EventNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
 
 class TicketController extends Controller
 {
+    public function __construct(private readonly EventNotifier $notifier) {}
+
     public function index(Request $request): JsonResponse
     {
         $request->validate([
@@ -77,6 +80,7 @@ class TicketController extends Controller
                 'status' => 'open',
             ]);
             $this->audit($request, 'ticket.created', $ticket, null, $ticket->toArray());
+            $this->notifyOtherParty($request->user(), $ticket, 'ticket_created', 'Nueva incidencia', "Se abrió la incidencia {$ticket->code}: {$ticket->subject}.");
 
             return $ticket;
         });
@@ -141,6 +145,10 @@ class TicketController extends Controller
 
             $fresh = $this->loadTicket($record->fresh(), $request->user());
             $this->audit($request, 'ticket.updated', $record, $before, $this->payload($fresh));
+            if ($before['status'] !== $record->status && in_array($record->status, ['resolved', 'closed'], true)) {
+                $label = $record->status === 'resolved' ? 'resuelta' : 'cerrada';
+                $this->notifyOtherParty($request->user(), $record, "ticket_{$record->status}", "Incidencia {$label}", "Tu incidencia {$record->code}: {$record->subject} está {$label}.");
+            }
 
             return $fresh;
         });
@@ -169,11 +177,25 @@ class TicketController extends Controller
                 $record->update(['first_response_at' => now()]);
             }
             $this->audit($request, 'ticket.message_created', $record, null, ['message_id' => $message->id, 'internal' => $internal]);
+            if (! $internal) {
+                $this->notifyOtherParty($user, $record, 'ticket_reply', "Nueva respuesta en {$record->code}", "{$user->name} respondió en «{$record->subject}»:\n\n".Str::limit($data['body'], 500));
+            }
 
             return $message;
         });
 
         return response()->json(['data' => $message->load('author:id,name,role')], 201);
+    }
+
+    /** Lo que hace el inquilino avisa a los gestores, y al revés. */
+    private function notifyOtherParty(User $actor, Ticket $ticket, string $event, string $subject, string $body): void
+    {
+        // La relación cargada para la respuesta solo trae algunas columnas.
+        $property = Property::withTrashed()->findOrFail($ticket->property_id);
+        $recipients = $this->isManager($actor)
+            ? [$ticket->tenant()->first()]
+            : $this->notifier->managersOf($property)->push($ticket->assignedTo);
+        $this->notifier->notify($recipients, $property, $event, $subject, "{$body}\n\nInmueble: {$property->name}", $actor);
     }
 
     private function visibleQuery(User $user): Builder

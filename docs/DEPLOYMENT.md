@@ -73,6 +73,8 @@ sudo chmod -R ug+rwx storage bootstrap/cache
 
 Ejecute `php artisan db:seed --force` solo en una instalacion nueva y despues de revisar los datos que crea el seeder.
 
+La conexion con PostgreSQL usa siempre UTC. Si actualiza una instalacion anterior a diciembre de 2026 cuyo servidor PostgreSQL tenga otra zona horaria (`SHOW timezone;`), las fechas ya guardadas quedaran desplazadas esa diferencia: haga una copia y corrija las columnas `timestamptz` antes de reanudar el servicio.
+
 ## 4. Publicar API y frontend con Nginx
 
 Configure Nginx con dos virtual hosts:

@@ -1,9 +1,9 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { LoaderCircle, Plus, ReceiptText, Trash2, Undo2, X } from "lucide-react";
-import type { ApiContract, ApiInvoice, InvoiceChargePayload } from "./api";
-import { formatDate, formatMoney, methodLabels } from "./billingLabels";
+import { Ban, Check, Download, LoaderCircle, Plus, ReceiptText, Send, Trash2, Undo2, X } from "lucide-react";
+import type { ApiContract, ApiInvoice, InvoiceChargePayload, PaymentReportPayload } from "./api";
+import { formatDate, formatMoney, methodLabels, todayKey } from "./billingLabels";
 
 type InvoicePayment = NonNullable<ApiInvoice["payments"]>[number];
 
@@ -14,21 +14,26 @@ type InvoiceDetailModalProps = {
   onAddCharge: (invoiceId: string, payload: InvoiceChargePayload) => Promise<void>;
   onRemoveCharge: (invoiceId: string, lineId: string) => Promise<void>;
   onReversePayment: (paymentId: string, reason: string) => Promise<void>;
+  onReportPayment: (payload: PaymentReportPayload) => Promise<void>;
+  onConfirmPayment: (paymentId: string) => Promise<void>;
+  onRejectPayment: (paymentId: string, reason: string) => Promise<void>;
+  onDownloadDocument: (documentId: string, name: string) => Promise<void>;
   onClose: () => void;
 };
 
 const paymentStatus: Record<InvoicePayment["status"], string> = {
   succeeded: "Confirmado",
-  pending: "Pendiente",
-  failed: "Fallido",
+  pending: "Por confirmar",
+  failed: "No confirmado",
   refunded: "Reembolsado",
   voided: "Anulado",
 };
 
-export default function InvoiceDetailModal({ invoice, contract, canManage, onAddCharge, onRemoveCharge, onReversePayment, onClose }: InvoiceDetailModalProps) {
+export default function InvoiceDetailModal({ invoice, contract, canManage, onAddCharge, onRemoveCharge, onReversePayment, onReportPayment, onConfirmPayment, onRejectPayment, onDownloadDocument, onClose }: InvoiceDetailModalProps) {
   const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reversing, setReversing] = useState<InvoicePayment | null>(null);
+  const [rejecting, setRejecting] = useState<InvoicePayment | null>(null);
   const money = (minor: number) => formatMoney(minor, invoice.currency);
   const lines = invoice.lines ?? [];
   const payments = invoice.payments ?? [];
@@ -60,6 +65,26 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
       tax_rate: Number(form.get("tax_rate") || 0),
     }));
     if (saved) target.reset();
+  };
+
+  const report = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const file = form.get("file");
+    await run("report", () => onReportPayment({
+      invoice_id: invoice.id,
+      amount_minor: Math.round(Number(form.get("amount")) * 100),
+      paid_at: String(form.get("paid_at")),
+      reference: String(form.get("reference") ?? "").trim() || undefined,
+      file: file instanceof File && file.size > 0 ? file : undefined,
+    }));
+  };
+
+  const reject = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rejecting) return;
+    const reason = String(new FormData(event.currentTarget).get("reason")).trim();
+    if (await run("reject", () => onRejectPayment(rejecting.id, reason))) setRejecting(null);
   };
 
   const reverse = async (event: FormEvent<HTMLFormElement>) => {
@@ -133,16 +158,48 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
           </form>
         )}
 
+        {!canManage && isOpen && !payments.some((payment) => payment.status === "pending") && (
+          <form className="billing-section billing-form" onSubmit={report}>
+            <h3>Comunicar un pago</h3>
+            <p className="billing-empty billing-wide">Si ya pagaste por transferencia, avísalo aquí. El saldo se actualiza cuando lo confirmen.</p>
+            <div className="field-group">
+              <label htmlFor="report-amount">Importe ({invoice.currency})</label>
+              <input id="report-amount" name="amount" type="number" min="0.01" step="0.01" max={invoice.balance_minor / 100} defaultValue={invoice.balance_minor / 100} required />
+            </div>
+            <div className="field-group">
+              <label htmlFor="report-date">Fecha del pago</label>
+              <input id="report-date" name="paid_at" type="date" defaultValue={todayKey()} max={todayKey()} required />
+            </div>
+            <div className="field-group">
+              <label htmlFor="report-reference">Referencia</label>
+              <input id="report-reference" name="reference" maxLength={160} />
+            </div>
+            <div className="field-group">
+              <label htmlFor="report-file">Justificante (foto o PDF)</label>
+              <input id="report-file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+            </div>
+            <button className="btn-save-property" disabled={working !== null}>{working === "report" ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />} Comunicar pago</button>
+          </form>
+        )}
+
         <div className="billing-section">
           <h3>Pagos</h3>
           {payments.length === 0 ? <p className="billing-empty">Este recibo aún no tiene pagos.</p> : (
             <ul className="billing-list">
               {payments.map((payment) => (
-                <li key={payment.id} className={payment.status === "succeeded" ? "" : "is-reversed"}>
+                <li key={payment.id} className={payment.status === "succeeded" || payment.status === "pending" ? "" : "is-reversed"}>
                   <span>
                     {methodLabels[payment.method] ?? payment.method}, {formatDate(payment.paid_at)}
                     <small>{paymentStatus[payment.status]}{payment.reversal_reason ? `: ${payment.reversal_reason}` : ""}</small>
                     {payment.notes && <small>{payment.notes}</small>}
+                    {payment.status === "pending" && payment.provider_reference && <small>Referencia: {payment.provider_reference}</small>}
+                    {payment.documents?.map((document) => <button type="button" className="link-button billing-file" key={document.id} onClick={() => void run(document.id, () => onDownloadDocument(document.id, document.name))}><Download size={13} /> {document.name}</button>)}
+                    {canManage && payment.status === "pending" && (
+                      <span className="billing-review">
+                        <button type="button" className="btn-save-property" disabled={working !== null} onClick={() => void run("confirm", () => onConfirmPayment(payment.id))}>{working === "confirm" ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />} Confirmar pago</button>
+                        <button type="button" className="btn-cancel" disabled={working !== null} onClick={() => { setError(""); setRejecting(payment); }}>Rechazar</button>
+                      </span>
+                    )}
                   </span>
                   <strong>{money(payment.amount_minor)}</strong>
                   {canManage && payment.status === "succeeded" ? (
@@ -151,6 +208,19 @@ export default function InvoiceDetailModal({ invoice, contract, canManage, onAdd
                 </li>
               ))}
             </ul>
+          )}
+          {rejecting && (
+            <form className="billing-confirm" onSubmit={reject}>
+              <p>El saldo del recibo no cambia. El inquilino recibirá el motivo y podrá comunicar otro pago.</p>
+              <div className="field-group">
+                <label htmlFor="reject-reason">Motivo</label>
+                <input id="reject-reason" name="reason" minLength={3} maxLength={500} placeholder="No aparece en el banco" required />
+              </div>
+              <div className="billing-confirm-actions">
+                <button type="button" className="btn-cancel" onClick={() => setRejecting(null)}>Volver</button>
+                <button className="btn-save-property billing-danger" disabled={working !== null}>{working === "reject" ? <LoaderCircle className="spin" size={16} /> : <Ban size={16} />} Rechazar pago</button>
+              </div>
+            </form>
           )}
           {reversing && (
             <form className="billing-confirm" onSubmit={reverse}>

@@ -16,13 +16,14 @@ class RentalBillingProcessor
         private readonly InvoiceLedger $ledger,
         private readonly RentReminderPlanner $reminderPlanner,
         private readonly LeaseExpiryReminderPlanner $leaseExpiryReminderPlanner,
+        private readonly LeaseTerminationService $terminations,
     ) {}
 
     /**
      * Generates missing monthly rent invoices and moves unpaid, due invoices to overdue.
      * The process can be safely executed more than once for the same day.
      *
-     * @return array{leases: int, generated: int, overdue: int, late_fees: int, reminders: int, lease_expiries: int}
+     * @return array{leases: int, generated: int, overdue: int, late_fees: int, closed: int, reminders: int, lease_expiries: int}
      */
     public function process(Carbon|string|null $date = null): array
     {
@@ -53,16 +54,48 @@ class RentalBillingProcessor
 
         $overdue = 0;
         $lateFees = 0;
+        $closed = 0;
         foreach (Organization::query()->get(['id', 'timezone']) as $organization) {
             // Un recibo vence según el día de la organización, no el del servidor.
             $localDate = $date === null ? Carbon::parse(now($organization->timezone)->toDateString()) : $runDate;
+            $this->syncRents($organization->id);
+            $closed += $this->closeTerminated($organization->id, $localDate);
             $overdue += $this->markOverdue($organization->id, $localDate);
             $lateFees += $this->applyLateFees($organization->id, $localDate);
         }
         $reminders = $this->reminderPlanner->queueDueReminders($runDate);
         $leaseExpiries = $this->leaseExpiryReminderPlanner->queueExpiryReminders($runDate);
 
-        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'late_fees' => $lateFees, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
+        return ['leases' => $leaseIds->count(), 'generated' => $generated, 'overdue' => $overdue, 'late_fees' => $lateFees, 'closed' => $closed, 'reminders' => $reminders, 'lease_expiries' => $leaseExpiries];
+    }
+
+    /** Pasa a vigentes las actualizaciones de renta cuya fecha ya llegó. */
+    private function syncRents(string $organizationId): void
+    {
+        Lease::query()->where('organization_id', $organizationId)->where('status', 'active')->whereHas('rentAdjustments')
+            ->get()->each(fn (Lease $lease) => $lease->syncCurrentRent());
+    }
+
+    /**
+     * Cierra los contratos con una finalización registrada cuyo último día ya pasó.
+     * Los que solo llegaron a su vencimiento siguen abiertos: suelen renovarse.
+     */
+    private function closeTerminated(string $organizationId, Carbon $runDate): int
+    {
+        $ids = Lease::query()->where('organization_id', $organizationId)->where('status', 'active')
+            ->whereNotNull('terminated_on')->whereDate('terminated_on', '<', $runDate)->pluck('id');
+
+        return $ids->sum(fn (string $id) => DB::transaction(function () use ($id, $runDate) {
+            $lease = Lease::query()->lockForUpdate()->find($id);
+            if ($lease?->status !== 'active' || ! $lease->terminated_on?->lt($runDate)) {
+                return 0;
+            }
+            $this->invoiceGenerator->generateThrough($lease, $lease->terminated_on);
+            $this->terminations->close($lease);
+            $this->audit($lease, 'lease.closed', ['last_day' => $lease->terminated_on->toDateString()]);
+
+            return 1;
+        }));
     }
 
     private function markOverdue(string $organizationId, Carbon $runDate): int

@@ -17,7 +17,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PaymentGatewayService
 {
-    public function __construct(private readonly InvoiceLedger $ledger) {}
+    public function __construct(private readonly InvoiceLedger $ledger, private readonly EventNotifier $notifier) {}
 
     public function createCheckout(Invoice $invoice, User $user, string $gateway): PaymentCheckoutSession
     {
@@ -117,6 +117,10 @@ class PaymentGatewayService
             ]);
             $this->ledger->refreshBalance($invoice);
             $session->update(['status' => 'completed', 'completed_at' => now()]);
+            $property = $invoice->lease->property;
+            $amount = EventNotifier::money((int) $payment->amount_minor, $payment->currency);
+            $this->notifier->notify([$invoice->lease->tenant], $property, 'payment_received', 'Pago recibido', "Recibimos tu pago de {$amount} del recibo {$invoice->code}.");
+            $this->notifier->notify($this->notifier->managersOf($property), $property, 'payment_received', 'Pago en línea recibido', "{$invoice->lease->tenant->name} pagó en línea {$amount} del recibo {$invoice->code} ({$property->name}).");
 
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(),

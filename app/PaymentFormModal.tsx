@@ -68,7 +68,7 @@ export default function PaymentFormModal({
       invoice_id: String(form.get("invoice_id") ?? ""),
       amount_minor: Math.round(amount * 100),
       method: String(form.get("method")) as PaymentPayload["method"],
-      paid_at: String(form.get("paid_at") ?? "") || undefined,
+      paid_at: form.get("paid_at") ? new Date(String(form.get("paid_at"))).toISOString() : undefined,
       provider_reference:
         String(form.get("provider_reference") ?? "").trim() || undefined,
       notes: String(form.get("notes") ?? "").trim() || undefined,

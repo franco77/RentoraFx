@@ -43,6 +43,8 @@ return [
     'regex' => 'El formato del campo :attribute no es válido.',
     'required' => 'El campo :attribute es obligatorio.',
     'required_if' => 'El campo :attribute es obligatorio en este caso.',
+    'date_format' => 'El campo :attribute no tiene un formato de fecha válido.',
+    'required_without' => 'El campo :attribute es obligatorio si no indicas :values.',
     'required_with' => 'El campo :attribute es obligatorio cuando se indica :values.',
     'size' => [
         'array' => 'El campo :attribute debe tener :size elementos.',
@@ -62,6 +64,8 @@ return [
         'deposit_minor' => 'depósito', 'description' => 'descripción', 'document_number' => 'número de documento', 'email' => 'correo electrónico',
         'end_date' => 'fecha de fin', 'ends_at' => 'fin', 'file' => 'archivo', 'incurred_at' => 'fecha del gasto', 'invoice_id' => 'recibo',
         'method' => 'método', 'monthly_rent_minor' => 'renta mensual', 'name' => 'nombre', 'notes' => 'notas', 'occurred_at' => 'fecha',
+        'effective_from' => 'fecha de inicio', 'last_day' => 'último día', 'management_fee_percent' => 'comisión de gestión', 'month' => 'mes',
+        'new_rent_minor' => 'nueva renta', 'owner_id' => 'propietario', 'percentage' => 'porcentaje', 'reference' => 'referencia',
         'paid_at' => 'fecha de pago', 'password' => 'contraseña', 'phone' => 'teléfono', 'priority' => 'prioridad', 'property_id' => 'propiedad',
         'reason' => 'motivo', 'start_date' => 'fecha de inicio', 'starts_at' => 'inicio', 'status' => 'estado', 'subject' => 'asunto',
         'tax_rate' => 'impuesto', 'tenant_id' => 'inquilino', 'title' => 'título', 'type' => 'tipo',

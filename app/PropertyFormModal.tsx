@@ -8,6 +8,7 @@ import { ApiError } from "./api";
 type PropertyFormModalProps = {
   property: ApiProperty | null;
   organization: Organization;
+  isAdmin: boolean;
   onClose: () => void;
   onSubmit: (payload: PropertyPayload) => Promise<void>;
 };
@@ -18,6 +19,7 @@ const toMajor = (minor?: number | null) =>
 export default function PropertyFormModal({
   property,
   organization,
+  isAdmin,
   onClose,
   onSubmit,
 }: PropertyFormModalProps) {
@@ -58,6 +60,7 @@ export default function PropertyFormModal({
       area_m2: numberOrNull("area_m2"),
       acquisition_cost_minor: moneyOrNull("acquisition_cost"),
       market_value_minor: moneyOrNull("market_value"),
+      ...(isAdmin ? { management_fee_percent: numberOrNull("management_fee") ?? 0 } : {}),
       features: String(form.get("features") ?? "")
         .split(",")
         .map((feature) => feature.trim())
@@ -269,6 +272,13 @@ export default function PropertyFormModal({
               defaultValue={toMajor(property?.market_value_minor)}
             />
           </div>
+          {isAdmin && (
+            <div className="field-group">
+              <label htmlFor="property-fee">Comisión de gestión (%)</label>
+              <input id="property-fee" name="management_fee" type="number" min="0" max="100" step="0.01" defaultValue={Number(property?.management_fee_percent ?? 0)} />
+              <small>Se descuenta de lo cobrado en la liquidación al propietario.</small>
+            </div>
+          )}
           <div className="field-group field-span-3">
             <label htmlFor="property-features">Características</label>
             <input

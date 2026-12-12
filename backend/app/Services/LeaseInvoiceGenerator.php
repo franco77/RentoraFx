@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Lease;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -40,12 +41,8 @@ class LeaseInvoiceGenerator
                     $dueAt = $issuedAt->copy();
                 }
 
-                // El primer y el último mes se cobran solo por los días de contrato.
-                $from = $period->copy()->max(Carbon::parse($lease->start_date)->startOfDay());
-                $to = $period->copy()->endOfMonth()->startOfDay()->min($leaseEnd->copy()->startOfDay());
-                $days = (int) $from->diffInDays($to) + 1;
-                $prorated = $days < $period->daysInMonth;
-                $subtotal = (int) round($lease->monthly_rent_minor * $days / $period->daysInMonth);
+                $billing = $this->rentForPeriod($lease, $period);
+                $subtotal = $billing['amount'];
                 $tax = (int) round($subtotal * ((float) $lease->tax_rate / 100));
                 $total = $subtotal + $tax;
                 $status = $dueAt->lt(today()) ? 'overdue' : 'pending';
@@ -66,7 +63,7 @@ class LeaseInvoiceGenerator
                     'balance_minor' => $total,
                     'currency' => $lease->currency,
                     'status' => $status,
-                    'fiscal_snapshot' => json_encode(['tax_rate' => $lease->tax_rate, 'billed_days' => $days, 'days_in_month' => $period->daysInMonth]),
+                    'fiscal_snapshot' => json_encode(['tax_rate' => $lease->tax_rate, 'billed_days' => $billing['days'], 'days_in_month' => $period->daysInMonth]),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -74,7 +71,7 @@ class LeaseInvoiceGenerator
                     'id' => (string) Str::uuid(),
                     'invoice_id' => $invoiceId,
                     'type' => 'rent',
-                    'description' => "Renta mensual · {$period->translatedFormat('F Y')}".($prorated ? " ({$days} de {$period->daysInMonth} días)" : ''),
+                    'description' => $billing['description'],
                     'quantity' => 1,
                     'unit_amount_minor' => $subtotal,
                     'tax_rate' => $lease->tax_rate,
@@ -87,5 +84,25 @@ class LeaseInvoiceGenerator
         }
 
         return $created;
+    }
+
+    /**
+     * Renta de un mes. El primero y el último se cobran solo por los días de contrato.
+     *
+     * @return array{amount: int, days: int, description: string}
+     */
+    public function rentForPeriod(Lease $lease, CarbonInterface $period): array
+    {
+        $first = Carbon::parse($period->format('Y-m-01'));
+        $from = $first->copy()->max(Carbon::parse($lease->start_date)->startOfDay());
+        $to = $first->copy()->endOfMonth()->startOfDay()->min(Carbon::parse($lease->end_date)->startOfDay());
+        $days = $to->lt($from) ? 0 : (int) $from->diffInDays($to) + 1;
+        $prorated = $days < $first->daysInMonth;
+
+        return [
+            'amount' => (int) round($lease->rentFor($first) * $days / $first->daysInMonth),
+            'days' => $days,
+            'description' => "Renta mensual · {$first->translatedFormat('F Y')}".($prorated ? " ({$days} de {$first->daysInMonth} días)" : ''),
+        ];
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\EventNotifier;
 use App\Services\InvoiceLedger;
 use App\Services\PaymentReversalService;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,7 +20,7 @@ use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
 {
-    public function __construct(private readonly InvoiceLedger $ledger) {}
+    public function __construct(private readonly InvoiceLedger $ledger, private readonly EventNotifier $notifier) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -84,7 +85,7 @@ class PaymentController extends Controller
                 'invoice_id' => $invoice->id,
                 'amount_minor' => $data['amount_minor'],
                 'currency' => $invoice->currency,
-                'paid_at' => $data['paid_at'] ?? now(),
+                'paid_at' => isset($data['paid_at']) ? $request->user()->organization->momentFrom($data['paid_at']) : now(),
                 'method' => $data['method'],
                 'provider' => $data['provider'] ?? null,
                 'provider_reference' => $data['provider_reference'] ?? null,
@@ -95,6 +96,7 @@ class PaymentController extends Controller
 
             $this->ledger->refreshBalance($invoice);
             $this->audit($request, $payment, $invoice, $invoice->balance_minor);
+            $this->notifyTenant($payment, $invoice, 'payment_received', 'Pago recibido', 'Registramos tu pago de %s del recibo %s.', $request->user());
 
             return $payment;
         });
@@ -110,8 +112,18 @@ class PaymentController extends Controller
         $record = $reversals->reverse($this->visibleQuery($request->user())->findOrFail($payment), $request->user(), $data['reason']);
         $record->load($this->relations());
         $this->audit($request, $record, $record->invoice, $record->invoice->balance_minor, "payment.{$record->status}");
+        $record->status === 'refunded'
+            ? $this->notifyTenant($record, $record->invoice, 'payment_refunded', 'Pago reembolsado', 'Reembolsamos tu pago de %s del recibo %s.', $request->user())
+            : $this->notifyTenant($record, $record->invoice, 'payment_voided', 'Pago anulado', 'Se anuló el registro de tu pago de %s del recibo %s.', $request->user());
 
         return response()->json(['data' => $this->payload($record)]);
+    }
+
+    private function notifyTenant(Payment $payment, Invoice $invoice, string $event, string $subject, string $body, User $actor): void
+    {
+        $lease = $invoice->lease()->with(['tenant', 'property'])->firstOrFail();
+        $this->notifier->notify([$lease->tenant], $lease->property, $event, $subject,
+            sprintf($body, EventNotifier::money((int) $payment->amount_minor, $payment->currency), $invoice->code), $actor);
     }
 
     private function visibleQuery(User $user): Builder
@@ -137,6 +149,7 @@ class PaymentController extends Controller
             'invoice.lease:id,property_id,tenant_id,code',
             'invoice.lease.property:id,name,code',
             'invoice.lease.tenant:id,name,email',
+            'documents:id,payment_id,name',
         ];
     }
 
@@ -168,6 +181,7 @@ class PaymentController extends Controller
             'notes' => request()->user()?->role === 'tenant' ? null : $payment->notes,
             'reversed_at' => $payment->reversed_at,
             'reversal_reason' => $payment->reversal_reason,
+            'documents' => $payment->documents,
             'invoice' => $payment->invoice,
         ];
     }
