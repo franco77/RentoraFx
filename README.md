@@ -134,7 +134,7 @@ RENTORA_ADMIN_EMAIL=admin@rentora.local
 RENTORA_ADMIN_PASSWORD=una_contraseña_segura
 ```
 
-> `JWT_SECRET` y `RENTORA_ADMIN_PASSWORD` son imprescindibles: sin el primero no se puede iniciar sesión y sin el segundo no se crea el administrador.
+> `RENTORA_ADMIN_PASSWORD` es imprescindible: sin ella no se crea el administrador. `JWT_SECRET` firma las sesiones; si la dejas vacía se usa `APP_KEY`, pero conviene tener una clave propia.
 
 Crea la base de datos, las tablas y el administrador, e inicia la API:
 
