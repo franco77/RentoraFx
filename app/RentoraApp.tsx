@@ -27,6 +27,8 @@ import {
   DashboardSummary,
   GlobalSettings,
   ApiProperty,
+  PortfolioImportActions,
+  PropertyPhotoActions,
   ApiTenant,
   PropertyPayload,
   DocumentPayload,
@@ -54,6 +56,11 @@ import {
   createCalendarEvent,
   createTenant,
   deleteProperty,
+  deletePropertyPhoto,
+  downloadImportTemplate,
+  importPortfolio,
+  reorderPropertyPhotos,
+  uploadPropertyPhoto,
   deleteDocument,
   deleteContract,
   deleteTenant,
@@ -301,6 +308,30 @@ export default function RentoraApp() {
   const handleDeleteProperty = async (propertyId: string) => {
     await deleteProperty(session.access_token, propertyId);
     await loadPortfolio(session.access_token);
+  };
+
+  // Solo cambian las propiedades: no hace falta recargar toda la cartera por cada foto.
+  const refreshProperties = async () => setProperties((await getProperties(session.access_token)).data);
+  const propertyPhotos: PropertyPhotoActions = {
+    refresh: refreshProperties,
+    upload: (propertyId, photo) => uploadPropertyPhoto(session.access_token, propertyId, photo),
+    reorder: async (propertyId, photoIds) => {
+      await reorderPropertyPhotos(session.access_token, propertyId, photoIds);
+      await refreshProperties();
+    },
+    remove: async (propertyId, photoId) => {
+      await deletePropertyPhoto(session.access_token, propertyId, photoId);
+      await refreshProperties();
+    },
+  };
+  const portfolioImport: PortfolioImportActions = {
+    downloadTemplate: () => downloadImportTemplate(session.access_token),
+    review: (file) => importPortfolio(session.access_token, file, false),
+    confirm: async (file) => {
+      const report = await importPortfolio(session.access_token, file, true);
+      await loadPortfolio(session.access_token);
+      return report;
+    },
   };
 
   const handleCreateTenant = async (payload: TenantPayload) => {
@@ -619,6 +650,8 @@ export default function RentoraApp() {
       onCreateProperty={handleCreateProperty}
       onUpdateProperty={handleUpdateProperty}
       onDeleteProperty={handleDeleteProperty}
+      propertyPhotos={propertyPhotos}
+      portfolioImport={portfolioImport}
       onCreateTenant={handleCreateTenant}
       onUpdateTenant={handleUpdateTenant}
       onDeleteTenant={handleDeleteTenant}

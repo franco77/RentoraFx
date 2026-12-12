@@ -1,8 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\ApiKeyController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\ApiKeyController;
 use App\Http\Controllers\Api\CalendarEventController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepositController;
@@ -15,11 +15,13 @@ use App\Http\Controllers\Api\LeaseController;
 use App\Http\Controllers\Api\LeaseLifecycleController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OwnerStatementController;
-use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PaymentCheckoutController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PaymentReportController;
 use App\Http\Controllers\Api\PaymentWebhookController;
+use App\Http\Controllers\Api\PortfolioImportController;
 use App\Http\Controllers\Api\PropertyController;
+use App\Http\Controllers\Api\PropertyPhotoController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\TenantController;
@@ -30,6 +32,9 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('auth/two-factor/challenge', [TwoFactorController::class, 'challenge'])->middleware('throttle:10,1');
+    Route::get('property-photos/{photo}/{size}', [PropertyPhotoController::class, 'show'])
+        ->whereUuid('photo')->whereIn('size', ['full', 'thumbnail'])
+        ->middleware('signed:relative')->name('property-photos.show');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:20,1');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
@@ -75,6 +80,11 @@ Route::prefix('v1')->group(function () {
         Route::get('reports/owner-statement.pdf', [OwnerStatementController::class, 'download']);
         Route::get('reports/financial.csv', [FinancialReportController::class, 'download']);
         Route::apiResource('properties', PropertyController::class);
+        Route::post('properties/{property}/photos', [PropertyPhotoController::class, 'store']);
+        Route::put('properties/{property}/photos/order', [PropertyPhotoController::class, 'reorder']);
+        Route::delete('properties/{property}/photos/{photo}', [PropertyPhotoController::class, 'destroy'])->whereUuid('photo');
+        Route::get('imports/portfolio/template', [PortfolioImportController::class, 'template']);
+        Route::post('imports/portfolio', [PortfolioImportController::class, 'store'])->middleware('throttle:20,1');
         Route::apiResource('tenants', TenantController::class);
         Route::post('contracts/{lease}/activate-renewal', [LeaseController::class, 'activateRenewal']);
         Route::post('contracts/{lease}/renewal-draft', [LeaseController::class, 'renewalDraft']);

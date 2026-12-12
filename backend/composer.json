@@ -12,6 +12,7 @@
         "firebase/php-jwt": "^7.0",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
+        "openspout/openspout": "^4.28",
         "pragmarx/google2fa": "^9.1"
     },
     "require-dev": {

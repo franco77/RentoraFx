@@ -62,6 +62,7 @@ export default function ContractFormModal({
       tenant_id: text("tenant_id"),
       start_date: text("start_date"),
       end_date: text("end_date"),
+      billing_starts_on: text("billing_starts_on") || null,
       monthly_rent_minor: Math.round(number("monthly_rent") * 100),
       deposit_minor: Math.round(number("deposit") * 100),
       billing_day: number("billing_day", 1),
@@ -193,6 +194,11 @@ export default function ContractFormModal({
           <div className="field-group">
             <label htmlFor="contract-end">Fin</label>
             <input id="contract-end" name="end_date" type="date" defaultValue={dateValue(contract?.end_date)} required />
+          </div>
+          <div className="field-group">
+            <label htmlFor="contract-billing-start">Generar recibos desde</label>
+            <input id="contract-billing-start" name="billing_starts_on" type="date" defaultValue={dateValue(contract?.billing_starts_on ?? undefined)} aria-describedby="contract-billing-start-hint" />
+            <small id="contract-billing-start-hint">Solo si el contrato ya había empezado: evita crear recibos de meses ya cobrados.</small>
           </div>
           <div className="field-group">
             <label htmlFor="contract-billing-day">Día de cobro</label>

@@ -34,6 +34,8 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 
 **Cartera y contratos**
 - Casas, apartamentos y locales con su estado de ocupación, características y valor.
+- Fotos de cada propiedad con portada; se reducen y pierden la ubicación y demás metadatos al subirlas.
+- Importación de propiedades, inquilinos y contratos desde Excel, con plantilla y revisión previa.
 - Contratos con renta, impuestos y recargo por mora; renovación en borrador y descarga en PDF.
 - Actualización de la renta por porcentaje o importe, con historial y aviso al inquilino.
 - Finalización anticipada con liquidación previa: saldo, importe a favor y depósito retenido.
@@ -101,7 +103,7 @@ flowchart LR
 
 ### Requisitos
 
-- PHP 8.2 o superior con `pdo_pgsql`, `mbstring`, `xml`, `curl`, `gd`, `zip` y `fileinfo`
+- PHP 8.2 o superior con `pdo_pgsql`, `mbstring`, `xml`, `curl`, `gd` (con JPEG, PNG y WebP), `exif`, `zip` y `fileinfo`
 - Composer 2
 - PostgreSQL 14 o superior
 - Node.js 22.13 o superior

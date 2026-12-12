@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ContractPdfService;
 use App\Services\DepositService;
 use App\Services\LeaseInvoiceGenerator;
+use App\Support\RentalRules;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -344,22 +345,22 @@ class LeaseController extends Controller
             $code->ignore($lease->id);
         }
 
-        return $request->validate([
+        $data = $request->validate([
+            ...RentalRules::lease(),
             'code' => ['required', 'string', 'max:40', $code],
             'property_id' => ['required', 'uuid'],
             'tenant_id' => ['required', 'uuid'],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after:start_date'],
-            'monthly_rent_minor' => ['required', 'integer', 'min:1'],
-            'deposit_minor' => ['nullable', 'integer', 'min:0'],
-            'billing_day' => ['required', 'integer', 'between:1,31'],
-            'late_fee_type' => ['required', Rule::in(['none', 'fixed', 'percentage'])],
-            'late_fee_value' => ['nullable', 'numeric', 'min:0'],
-            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'currency' => ['nullable', 'string', 'size:3'],
             'terms' => ['nullable', 'array'],
-            'status' => ['required', Rule::in(['draft', 'active', 'terminated'])],
         ]);
+        // Son opcionales, pero la base no admite nulos. Al editar, omitirlos conserva su valor.
+        foreach (['deposit_minor', 'late_fee_value', 'tax_rate'] as $field) {
+            if (! $lease || array_key_exists($field, $data)) {
+                $data[$field] ??= 0;
+            }
+        }
+
+        return $data;
     }
 
     private function financialTermsChanged(Lease $lease, array $data): bool
@@ -368,6 +369,11 @@ class LeaseController extends Controller
             if ($lease->getAttribute($field)->toDateString() !== Carbon::parse($data[$field])->toDateString()) {
                 return true;
             }
+        }
+        // Solo cuenta el mes, y omitirlo conserva el valor: hay integraciones que no conocen este campo.
+        if (array_key_exists('billing_starts_on', $data)
+            && $lease->billing_starts_on?->format('Y-m') !== ($data['billing_starts_on'] ? Carbon::parse($data['billing_starts_on'])->format('Y-m') : null)) {
+            return true;
         }
         foreach (['monthly_rent_minor', 'deposit_minor', 'billing_day'] as $field) {
             if ((int) $lease->getAttribute($field) !== (int) ($data[$field] ?? 0)) {
@@ -435,6 +441,7 @@ class LeaseController extends Controller
             'tenant' => $lease->tenant,
             'start_date' => $lease->start_date,
             'end_date' => $lease->end_date,
+            'billing_starts_on' => $lease->billing_starts_on,
             'monthly_rent_minor' => $lease->monthly_rent_minor,
             'deposit_minor' => $lease->deposit_minor,
             'billing_day' => $lease->billing_day,

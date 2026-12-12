@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\RentalRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -168,18 +169,9 @@ class TenantController extends Controller
         }
 
         return $request->validate([
-            'name' => ['required', 'string', 'max:160'],
+            ...RentalRules::tenant(),
             'email' => ['required', 'email', 'max:255', $uniqueEmail],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'status' => ['required', Rule::in(['active', 'inactive'])],
             'password' => [$tenant ? 'nullable' : 'required', 'string', Password::min(8)->letters()->numbers()],
-            'document_type' => ['nullable', 'string', 'max:30'],
-            'document_number' => ['nullable', 'string', 'max:120'],
-            'preferred_channel' => ['required', Rule::in(['email', 'whatsapp', 'phone'])],
-            'emergency_contact' => ['nullable', 'array'],
-            'emergency_contact.name' => ['nullable', 'string', 'max:160'],
-            'emergency_contact.phone' => ['nullable', 'string', 'max:40'],
-            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
     }
 

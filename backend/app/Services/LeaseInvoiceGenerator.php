@@ -23,6 +23,9 @@ class LeaseInvoiceGenerator
         }
 
         $period = Carbon::parse($lease->start_date)->startOfMonth();
+        if ($lease->billing_starts_on) {
+            $period = $period->max(Carbon::parse($lease->billing_starts_on)->startOfMonth());
+        }
         $lastPeriod = $end->copy()->startOfMonth();
         $created = 0;
 

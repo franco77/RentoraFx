@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Property;
 use App\Models\User;
+use App\Support\RentalRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class PropertyController extends Controller
             'per_page' => ['nullable', 'integer', 'between:1,100'],
         ]);
 
-        $query = $this->visibleQuery($request->user())->with('owner:id,name,email');
+        $query = $this->visibleQuery($request->user())->with(['owner:id,name,email', 'photos']);
         $query->when($request->status, fn (Builder $q, string $status) => $q->where('status', $status));
         $query->when($request->type, fn (Builder $q, string $type) => $q->where('type', $type));
         $query->when($request->search, function (Builder $q, string $search) {
@@ -55,7 +56,7 @@ class PropertyController extends Controller
             return $property;
         });
 
-        return response()->json(['data' => $property->load('owner:id,name,email')], 201);
+        return response()->json(['data' => $property->load(['owner:id,name,email', 'photos'])], 201);
     }
 
     public function show(Request $request, string $property): JsonResponse
@@ -63,6 +64,7 @@ class PropertyController extends Controller
         $record = $this->visibleQuery($request->user())
             ->with([
                 'owner:id,name,email',
+                'photos',
                 'leases' => fn ($leases) => $leases->when($request->user()->role === 'tenant', fn ($query) => $query->where('tenant_id', $request->user()->id)),
                 'leases.tenant:id,name,email',
             ])
@@ -89,7 +91,7 @@ class PropertyController extends Controller
             $this->audit($request, 'property.updated', $record, $before, $record->fresh()->toArray());
         });
 
-        return response()->json(['data' => $record->fresh()->load('owner:id,name,email')]);
+        return response()->json(['data' => $record->fresh()->load(['owner:id,name,email', 'photos'])]);
     }
 
     public function destroy(Request $request, string $property): JsonResponse
@@ -154,22 +156,8 @@ class PropertyController extends Controller
         }
 
         return $request->validate([
+            ...RentalRules::property(),
             'code' => ['required', 'string', 'max:40', $uniqueCode],
-            'name' => ['required', 'string', 'max:160'],
-            'type' => ['required', Rule::in(['house', 'apartment', 'commercial'])],
-            'status' => ['required', Rule::in(['available', 'rented', 'maintenance'])],
-            'address_line' => ['required', 'string', 'max:220'],
-            'city' => ['required', 'string', 'max:100'],
-            'region' => ['nullable', 'string', 'max:100'],
-            'postal_code' => ['nullable', 'string', 'max:20'],
-            'country' => ['required', 'string', 'size:2'],
-            'bedrooms' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'bathrooms' => ['nullable', 'numeric', 'min:0'],
-            'area_m2' => ['nullable', 'numeric', 'min:0'],
-            'acquisition_cost_minor' => ['nullable', 'integer', 'min:0'],
-            'market_value_minor' => ['nullable', 'integer', 'min:0'],
-            'management_fee_percent' => ['sometimes', 'numeric', 'between:0,100'],
-            'features' => ['nullable', 'array'],
             'owner_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $user->organization_id)],
         ]);
     }

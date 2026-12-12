@@ -8,7 +8,7 @@ Para el conjunto completo (API Laravel, PostgreSQL, tareas programadas y panel N
 
 1. Cree un VPS Ubuntu 24.04 y acceda mediante SSH.
 2. Apunte los DNS a la IP del VPS, por ejemplo `app.tu-dominio.com` para el panel y `api.tu-dominio.com` para Laravel.
-3. Instale PHP 8.2+, extensiones PostgreSQL, Composer, Node.js 22, Nginx, PostgreSQL, Redis y Git. Si usa el template Laravel de Hostinger, valide las versiones antes de continuar.
+3. Instale PHP 8.2+ con las extensiones `pgsql`, `mbstring`, `xml`, `curl`, `gd`, `exif`, `zip` y `fileinfo`, Composer, Node.js 22, Nginx, PostgreSQL, Redis y Git. Si usa el template Laravel de Hostinger, valide las versiones antes de continuar.
 4. Cree una base de datos y usuario PostgreSQL dedicados. No exponga el puerto 5432 a internet.
 
 ## 2. Obtener el codigo y preparar dependencias
@@ -100,6 +100,20 @@ server {
 ```
 
 El bloque de la API depende de la version de PHP-FPM instalada. Debe incluir `try_files $uri $uri/ /index.php?$query_string` y apuntar al socket PHP-FPM correcto, por ejemplo `/run/php/php8.3-fpm.sock`.
+
+Las fotos de propiedades admiten hasta 10 MB. Los valores por defecto de Nginx (1 MB) y PHP (2 MB) las rechazarian, asi que anada al bloque de la API:
+
+```nginx
+client_max_body_size 12m;
+```
+
+Y en el `php.ini` de PHP-FPM:
+
+```ini
+upload_max_filesize = 12M
+post_max_size = 12M
+memory_limit = 256M
+```
 
 ## 5. Mantener el frontend y tareas activos
 

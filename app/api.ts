@@ -274,6 +274,29 @@ export type TwoFactorActions = {
   disable: (password: string, code: string) => Promise<void>;
 };
 
+export type ApiPropertyPhoto = { id: string; url: string; thumbnail_url: string; width: number; height: number };
+
+export type PropertyPhotoActions = {
+  refresh: () => Promise<void>;
+  upload: (propertyId: string, photo: File) => Promise<void>;
+  reorder: (propertyId: string, photoIds: string[]) => Promise<void>;
+  remove: (propertyId: string, photoId: string) => Promise<void>;
+};
+
+export type ImportReport = {
+  committed: boolean;
+  can_import: boolean;
+  sheets: { key: "properties" | "tenants" | "leases"; label: string; new: number; existing: number; failed: number }[];
+  errors: { sheet: string; row: number | null; message: string }[];
+  warnings: string[];
+};
+
+export type PortfolioImportActions = {
+  downloadTemplate: () => Promise<void>;
+  review: (file: File) => Promise<ImportReport>;
+  confirm: (file: File) => Promise<ImportReport>;
+};
+
 export type ApiProperty = {
   id: string;
   code: string;
@@ -293,6 +316,7 @@ export type ApiProperty = {
   management_fee_percent?: string | number;
   features?: string[] | null;
   owner?: { id: string; name: string; email: string };
+  photos?: ApiPropertyPhoto[];
 };
 
 export type PropertyPayload = {
@@ -600,6 +624,7 @@ export type ApiContract = {
   tenant: { id: string; name: string; email: string; phone?: string | null };
   start_date: string;
   end_date: string;
+  billing_starts_on?: string | null;
   monthly_rent_minor: number;
   deposit_minor: number;
   billing_day: number;
@@ -657,6 +682,7 @@ export type ContractPayload = {
   tenant_id: string;
   start_date: string;
   end_date: string;
+  billing_starts_on?: string | null;
   monthly_rent_minor: number;
   deposit_minor?: number;
   billing_day: number;
@@ -731,7 +757,8 @@ async function request<T>(
     ...options,
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json",
+      // Con un formulario, el navegador pone el tipo y su separador.
+      ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
@@ -1066,6 +1093,42 @@ export async function downloadDocument(
   const link = window.document.createElement("a");
   link.href = url;
   link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function uploadPropertyPhoto(token: string, propertyId: string, photo: File): Promise<void> {
+  const form = new FormData();
+  form.append("photo", photo);
+  await request(`/properties/${propertyId}/photos`, { method: "POST", body: form }, token);
+}
+
+export async function reorderPropertyPhotos(token: string, propertyId: string, photoIds: string[]): Promise<void> {
+  await request(`/properties/${propertyId}/photos/order`, { method: "PUT", body: JSON.stringify({ photo_ids: photoIds }) }, token);
+}
+
+export async function deletePropertyPhoto(token: string, propertyId: string, photoId: string): Promise<void> {
+  await request(`/properties/${propertyId}/photos/${photoId}`, { method: "DELETE" }, token);
+}
+
+/** Sin confirmar solo revisa el archivo; no guarda nada. */
+export async function importPortfolio(token: string, file: File, confirm: boolean): Promise<ImportReport> {
+  const form = new FormData();
+  form.append("file", file);
+  if (confirm) form.append("confirm", "1");
+  return (await request<{ data: ImportReport }>("/imports/portfolio", { method: "POST", body: form }, token)).data;
+}
+
+export async function downloadImportTemplate(token: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/imports/portfolio/template`, {
+    headers: { Accept: "application/octet-stream", Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = "plantilla-rentora.xlsx";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

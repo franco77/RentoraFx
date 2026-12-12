@@ -17,11 +17,13 @@ import {
   Download,
   Eye,
   FileSignature,
+  FileSpreadsheet,
   FilePlus2,
   FileText,
   Handshake,
   Headphones,
   Home,
+  ImagePlus,
   KeyRound,
   LayoutDashboard,
   LoaderCircle,
@@ -48,7 +50,9 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import PortfolioImportModal from "./PortfolioImportModal";
 import PropertyFormModal from "./PropertyFormModal";
+import PropertyPhotosModal from "./PropertyPhotosModal";
 import TenantFormModal from "./TenantFormModal";
 import ContractFormModal from "./ContractFormModal";
 import DepositModal from "./DepositModal";
@@ -88,6 +92,8 @@ import type {
   ApiSupplier,
   ApiNotification,
   ApiProperty,
+  PortfolioImportActions,
+  PropertyPhotoActions,
   ApiTenant,
   ApiTicket,
   ApiInvitation,
@@ -147,6 +153,8 @@ type RentalDashboardProps = {
     payload: PropertyPayload,
   ) => Promise<void>;
   onDeleteProperty: (propertyId: string) => Promise<void>;
+  propertyPhotos: PropertyPhotoActions;
+  portfolioImport: PortfolioImportActions;
   onCreateTenant: (payload: TenantPayload) => Promise<void>;
   onUpdateTenant: (tenantId: string, payload: TenantPayload) => Promise<void>;
   onDeleteTenant: (tenantId: string) => Promise<void>;
@@ -535,12 +543,32 @@ function CalendarView({
   </section>;
 }
 
+/** Portada de la propiedad. Abre la galería. */
+function PropertyCover({ property, onOpen }: { property: ApiProperty; onOpen: () => void }) {
+  const cover = property.photos?.[0];
+  // Se recuerda el enlace que falló para volver a intentarlo cuando se renueve.
+  const [failedUrl, setFailedUrl] = useState("");
+  const count = property.photos?.length ?? 0;
+  const label = count ? `Ver las fotos de ${property.name}` : `Añadir fotos a ${property.name}`;
+  return (
+    <button type="button" className="property-thumb property-cover" onClick={onOpen} aria-label={label} title={count ? `${count} ${count === 1 ? "foto" : "fotos"}` : "Añadir fotos"}>
+      {cover && cover.thumbnail_url !== failedUrl
+        ? <img src={cover.thumbnail_url} alt="" loading="lazy" onError={() => setFailedUrl(cover.thumbnail_url)} />
+        : cover ? <Building2 size={18} /> : <ImagePlus size={18} />}
+    </button>
+  );
+}
+
 function PropertiesView({
   data,
+  onPhotos,
+  onImport,
   onEdit,
   onDelete,
 }: {
   data: ApiProperty[] | null;
+  onPhotos: (property: ApiProperty) => void;
+  onImport: () => void;
   onEdit: (property: ApiProperty) => void;
   onDelete: (property: ApiProperty) => Promise<void>;
 }) {
@@ -654,6 +682,7 @@ function PropertiesView({
                 placeholder="Buscar propiedad..."
               />
             </label>
+            <button type="button" className="filter-btn" onClick={onImport}><FileSpreadsheet size={15} /> Importar</button>
           </div>
         </div>
         {actionError && <div className="table-action-error">{actionError}</div>}
@@ -685,7 +714,7 @@ function PropertiesView({
                       <Building2 size={25} />
                       <strong>Aún no hay propiedades registradas</strong>
                       <small>
-                        Usa “Nueva propiedad” para crear la primera.
+                        Usa “Nueva propiedad” para crear la primera o “Importar” para traerlas desde Excel.
                       </small>
                     </div>
                   </td>
@@ -707,9 +736,7 @@ function PropertiesView({
                   <tr key={property.id}>
                     <td>
                       <div className="entity-cell">
-                        <span className="property-thumb">
-                          <Building2 size={18} />
-                        </span>
+                        <PropertyCover property={property} onOpen={() => onPhotos(property)} />
                         <div>
                           <strong>{property.name}</strong>
                           <small>
@@ -789,11 +816,13 @@ function PropertiesView({
 function TenantsView({
   data,
   currency,
+  onImport,
   onEdit,
   onDelete,
 }: {
   data: ApiTenant[] | null;
   currency: string;
+  onImport: () => void;
   onEdit: (tenant: ApiTenant) => void;
   onDelete: (tenant: ApiTenant) => Promise<void>;
 }) {
@@ -902,6 +931,7 @@ function TenantsView({
                 placeholder="Buscar inquilino..."
               />
             </label>
+            <button type="button" className="filter-btn" onClick={onImport}><FileSpreadsheet size={15} /> Importar</button>
           </div>
         </div>
         {actionError && <div className="table-action-error">{actionError}</div>}
@@ -1039,6 +1069,7 @@ function TenantsView({
 function ContractsView({
   data,
   currency,
+  onImport,
   onEdit,
   onDelete,
   onRenew,
@@ -1051,6 +1082,7 @@ function ContractsView({
 }: {
   data: ApiContract[] | null;
   currency: string;
+  onImport: () => void;
   onEdit: (contract: ApiContract) => void;
   onDelete: (contract: ApiContract) => Promise<void>;
   onRenew: (contract: ApiContract) => Promise<void>;
@@ -1155,6 +1187,7 @@ function ContractsView({
           </div>
           <div className="toolbar-actions">
             <label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar contrato..." /></label>
+            <button type="button" className="filter-btn" onClick={onImport}><FileSpreadsheet size={15} /> Importar</button>
           </div>
         </div>
         {actionError && <div className="table-action-error">{actionError}</div>}
@@ -2464,6 +2497,7 @@ function SettingsView({
                 "billing.rents_generated": "Rentas generadas automáticamente", "billing.invoices_overdue": "Recibos marcados como atrasados",
                 "notification.reminders_queued": "Recordatorios de renta en cola", "notification.lease_expiry_queued": "Avisos de vencimiento de contrato en cola", "notification.read": "Notificación marcada como leída", "notification.read_all": "Notificaciones marcadas como leídas",
                 "report.financial_exported": "Reporte financiero exportado", "report.owner_statement_downloaded": "Liquidación al propietario descargada",
+                "property.photo_added": "Foto de propiedad añadida", "property.photos_reordered": "Fotos de propiedad ordenadas", "property.photo_deleted": "Foto de propiedad eliminada", "portfolio.imported": "Cartera importada desde Excel",
                 "lease.terminated": "Contrato finalizado", "lease.closed": "Contrato cerrado en su fecha", "lease.rent_adjusted": "Renta actualizada", "lease.rent_adjustment_removed": "Actualización de renta quitada",
                 "payment.reported": "Pago comunicado por el inquilino", "payment.confirmed": "Pago comunicado confirmado", "payment.rejected": "Pago comunicado rechazado",
                 "payment.created": "Pago registrado", "payment.voided": "Pago anulado", "payment.refunded": "Pago reembolsado", "payment.online_confirmed": "Pago en línea confirmado", "invoice.charge_added": "Cargo añadido a un recibo", "invoice.charge_removed": "Cargo quitado de un recibo", "billing.late_fee_applied": "Recargo por mora aplicado", "deposit.received": "Depósito cobrado", "deposit.deduction": "Deducción del depósito", "deposit.returned": "Depósito devuelto", "deposit.voided": "Movimiento de depósito anulado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
@@ -2519,6 +2553,8 @@ export default function RentalDashboard({
   onCreateProperty,
   onUpdateProperty,
   onDeleteProperty,
+  propertyPhotos,
+  portfolioImport,
   onCreateTenant,
   onUpdateTenant,
   onDeleteTenant,
@@ -2590,6 +2626,9 @@ export default function RentalDashboard({
   const [depositContract, setDepositContract] = useState<ApiContract | null>(null);
   const [terminatingContract, setTerminatingContract] = useState<ApiContract | null>(null);
   const [rentContractId, setRentContractId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [photosPropertyId, setPhotosPropertyId] = useState<string | null>(null);
+  const photosProperty = liveProperties?.find((property) => property.id === photosPropertyId);
   const rentContract = liveContracts?.find((contract) => contract.id === rentContractId);
   // Se busca en los datos vivos para que el detalle refleje cada cambio.
   const invoiceContract = liveContracts?.find((contract) => contract.invoices.some((invoice) => invoice.id === invoiceDetailId));
@@ -3070,6 +3109,8 @@ export default function RentalDashboard({
           {page === "propiedades" && (
             <PropertiesView
               data={liveProperties}
+              onPhotos={(property) => setPhotosPropertyId(property.id)}
+              onImport={() => setImportOpen(true)}
               onEdit={setPropertyEditor}
               onDelete={removeProperty}
             />
@@ -3078,6 +3119,7 @@ export default function RentalDashboard({
             <TenantsView
               data={liveTenants}
               currency={user.organization.currency}
+              onImport={() => setImportOpen(true)}
               onEdit={setTenantEditor}
               onDelete={removeTenant}
             />
@@ -3086,6 +3128,7 @@ export default function RentalDashboard({
             <ContractsView
               data={liveContracts}
               currency={user.organization.currency}
+              onImport={() => setImportOpen(true)}
               onEdit={setContractEditor}
               onDelete={removeContract}
               onRenew={createRenewalDraft}
@@ -3251,6 +3294,8 @@ export default function RentalDashboard({
           </div>
         </div>
       )}
+      {importOpen && <PortfolioImportModal actions={portfolioImport} onClose={() => setImportOpen(false)} />}
+      {photosProperty && <PropertyPhotosModal property={photosProperty} actions={propertyPhotos} onClose={() => setPhotosPropertyId(null)} />}
       {propertyEditor && (
         <PropertyFormModal
           property={propertyEditor === "new" ? null : propertyEditor}

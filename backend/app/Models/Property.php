@@ -30,6 +30,12 @@ class Property extends BaseModel
         return $this->hasMany(Lease::class);
     }
 
+    /** Ordenadas; la primera es la portada. */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(PropertyPhoto::class)->orderBy('position')->orderBy('created_at');
+    }
+
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class);

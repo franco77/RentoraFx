@@ -10,7 +10,7 @@ class Lease extends BaseModel
 {
     protected function casts(): array
     {
-        return ['start_date' => 'date', 'end_date' => 'date', 'original_end_date' => 'date', 'terminated_on' => 'date', 'signed_at' => 'datetime', 'terms' => 'array'];
+        return ['start_date' => 'date', 'end_date' => 'date', 'billing_starts_on' => 'date', 'original_end_date' => 'date', 'terminated_on' => 'date', 'signed_at' => 'datetime', 'terms' => 'array'];
     }
 
     public function organization(): BelongsTo
