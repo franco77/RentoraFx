@@ -24,10 +24,12 @@ use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TicketController;
+use App\Http\Controllers\Api\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('auth/two-factor/challenge', [TwoFactorController::class, 'challenge'])->middleware('throttle:10,1');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:20,1');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
@@ -41,7 +43,18 @@ Route::prefix('v1')->group(function () {
         Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy']);
         Route::patch('auth/me/profile', [AuthController::class, 'updateMyProfile']);
         Route::patch('auth/me/account', [AuthController::class, 'updateMyAccount']);
-        Route::patch('auth/me/password', [AuthController::class, 'changePassword']);
+        Route::middleware('session.only')->group(function () {
+            Route::patch('auth/me/password', [AuthController::class, 'changePassword']);
+            Route::get('auth/me/two-factor', [TwoFactorController::class, 'show']);
+            Route::middleware('throttle:10,1')->group(function () {
+                Route::post('auth/me/two-factor', [TwoFactorController::class, 'store']);
+                Route::post('auth/me/two-factor/confirm', [TwoFactorController::class, 'confirm']);
+                Route::post('auth/me/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes']);
+                Route::post('auth/me/two-factor/disable', [TwoFactorController::class, 'destroy']);
+                Route::post('users/{user}/two-factor/reset', [TwoFactorController::class, 'reset'])->whereUuid('user');
+            });
+            Route::get('users/two-factor', [TwoFactorController::class, 'accounts']);
+        });
         Route::get('dashboard', DashboardController::class);
         Route::get('calendar-events', [CalendarEventController::class, 'index']);
         Route::post('calendar-events', [CalendarEventController::class, 'store']);

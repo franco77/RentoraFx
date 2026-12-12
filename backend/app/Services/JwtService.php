@@ -34,6 +34,21 @@ class JwtService
         ];
     }
 
+    /** Pase de corta duración entre la contraseña y el segundo paso. No sirve como sesión. */
+    public function issueChallenge(User $user): array
+    {
+        $now = time();
+        $ttl = 300;
+
+        return [
+            'challenge_token' => $this->encode([
+                'iss' => config('jwt.issuer'), 'sub' => $user->id, 'org' => $user->organization_id, 'ver' => (int) $user->token_version,
+                'iat' => $now, 'nbf' => $now, 'exp' => $now + $ttl, 'type' => 'two_factor', 'jti' => (string) Str::uuid(),
+            ]),
+            'expires_in' => $ttl,
+        ];
+    }
+
     public function decode(string $token, string $expectedType): stdClass
     {
         $payload = JWT::decode($token, new Key($this->secret(), 'HS256'));

@@ -11,9 +11,10 @@ type AccountProfileModalProps = {
   onClose: () => void;
   onSubmit: (payload: AccountProfilePayload) => Promise<void>;
   onChangePassword: () => void;
+  onOpenTwoFactor: () => void;
 };
 
-export default function AccountProfileModal({ user, onClose, onSubmit, onChangePassword }: AccountProfileModalProps) {
+export default function AccountProfileModal({ user, onClose, onSubmit, onChangePassword, onOpenTwoFactor }: AccountProfileModalProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(user.avatar_data_url ?? null);
@@ -63,7 +64,7 @@ export default function AccountProfileModal({ user, onClose, onSubmit, onChangeP
         <div className="field-group field-span-2"><label htmlFor="account-email">Correo electrónico</label><input id="account-email" name="email" type="email" maxLength={160} defaultValue={user.email} required autoComplete="email" /></div>
         <div className="field-group field-span-2"><label htmlFor="account-phone">Teléfono</label><input id="account-phone" name="phone" maxLength={50} defaultValue={user.phone ?? ""} placeholder="Opcional" autoComplete="tel" /></div>
       </div>
-      <div className="account-security-callout"><KeyRound size={17} /><div><strong>Seguridad de la cuenta</strong><small>La contraseña se gestiona por separado y requiere confirmar la contraseña actual.</small></div><button type="button" onClick={onChangePassword}>Cambiar contraseña</button></div>
+      <div className="account-security-callout"><KeyRound size={17} /><div><strong>Seguridad de la cuenta</strong><small>Verificación en dos pasos: {user.two_factor_enabled ? "activa" : "sin activar"}.</small></div><div className="account-security-actions"><button type="button" onClick={onChangePassword}>Cambiar contraseña</button><button type="button" onClick={onOpenTwoFactor}>Verificación en dos pasos</button></div></div>
       <div className="property-modal-actions"><button className="btn-cancel" type="button" onClick={onClose}>Cancelar</button><button className="btn-save-property" disabled={saving}>{saving ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}{saving ? "Guardando…" : "Guardar perfil"}</button></div>
     </form>
   </div>;

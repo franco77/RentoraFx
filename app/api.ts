@@ -230,6 +230,7 @@ export type AuthUser = {
   role: "admin" | "owner" | "tenant";
   phone?: string | null;
   avatar_data_url?: string | null;
+  two_factor_enabled?: boolean;
   tenant_profile?: {
     preferred_channel?: "email" | "whatsapp" | "phone" | null;
     emergency_contact?: { name?: string; phone?: string } | null;
@@ -258,6 +259,19 @@ export type AuthSession = {
   token_type: "Bearer";
   expires_in: number;
   user: AuthUser;
+};
+
+/** Respuesta del acceso cuando la cuenta pide un segundo paso: todavía no hay sesión. */
+export type TwoFactorChallenge = { two_factor_required: true; challenge_token: string; expires_in: number };
+export type TwoFactorStatus = { enabled: boolean; confirmed_at: string | null; recovery_codes_left: number };
+export type TwoFactorSetup = { secret: string; otpauth_url: string; qr_data_url: string };
+export type ProtectedAccount = { id: string; name: string; email: string; role: AuthUser["role"]; confirmed_at: string };
+export type TwoFactorActions = {
+  load: () => Promise<TwoFactorStatus>;
+  start: (password: string) => Promise<TwoFactorSetup>;
+  confirm: (code: string) => Promise<string[]>;
+  regenerate: (password: string, code: string) => Promise<string[]>;
+  disable: (password: string, code: string) => Promise<void>;
 };
 
 export type ApiProperty = {
@@ -744,11 +758,43 @@ async function requestAll<T>(path: string, token: string): Promise<{ data: T[]; 
   return { data, total: first.total };
 }
 
-export function login(email: string, password: string): Promise<AuthSession> {
-  return request<AuthSession>("/auth/login", {
+export function login(email: string, password: string): Promise<AuthSession | TwoFactorChallenge> {
+  return request<AuthSession | TwoFactorChallenge>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+}
+
+export function completeTwoFactor(challengeToken: string, code: string): Promise<AuthSession & { recovery_codes_left: number }> {
+  return request("/auth/two-factor/challenge", { method: "POST", body: JSON.stringify({ challenge_token: challengeToken, code }) });
+}
+
+export async function getTwoFactorStatus(token: string): Promise<TwoFactorStatus> {
+  return (await request<{ data: TwoFactorStatus }>("/auth/me/two-factor", {}, token)).data;
+}
+
+export async function startTwoFactor(token: string, password: string): Promise<TwoFactorSetup> {
+  return (await request<{ data: TwoFactorSetup }>("/auth/me/two-factor", { method: "POST", body: JSON.stringify({ current_password: password }) }, token)).data;
+}
+
+export function confirmTwoFactor(token: string, code: string): Promise<AuthSession & { recovery_codes: string[] }> {
+  return request("/auth/me/two-factor/confirm", { method: "POST", body: JSON.stringify({ code }) }, token);
+}
+
+export async function regenerateRecoveryCodes(token: string, password: string, code: string): Promise<string[]> {
+  return (await request<{ data: { recovery_codes: string[] } }>("/auth/me/two-factor/recovery-codes", { method: "POST", body: JSON.stringify({ current_password: password, code }) }, token)).data.recovery_codes;
+}
+
+export async function disableTwoFactor(token: string, password: string, code: string): Promise<void> {
+  await request("/auth/me/two-factor/disable", { method: "POST", body: JSON.stringify({ current_password: password, code }) }, token);
+}
+
+export async function getProtectedAccounts(token: string): Promise<ProtectedAccount[]> {
+  return (await request<{ data: ProtectedAccount[] }>("/users/two-factor", {}, token)).data;
+}
+
+export async function resetAccountTwoFactor(token: string, userId: string, password: string): Promise<void> {
+  await request(`/users/${userId}/two-factor/reset`, { method: "POST", body: JSON.stringify({ current_password: password }) }, token);
 }
 
 export function refreshSession(refreshToken: string): Promise<AuthSession> {

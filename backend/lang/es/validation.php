@@ -60,7 +60,7 @@ return [
 
     'attributes' => [
         'address_line' => 'dirección', 'amount_minor' => 'importe', 'billing_day' => 'día de cobro', 'category' => 'categoría',
-        'city' => 'ciudad', 'code' => 'código', 'country' => 'país', 'currency' => 'moneda', 'current_password' => 'contraseña actual',
+        'city' => 'ciudad', 'challenge_token' => 'pase de acceso', 'code' => 'código', 'country' => 'país', 'currency' => 'moneda', 'current_password' => 'contraseña actual',
         'deposit_minor' => 'depósito', 'description' => 'descripción', 'document_number' => 'número de documento', 'email' => 'correo electrónico',
         'end_date' => 'fecha de fin', 'ends_at' => 'fin', 'file' => 'archivo', 'incurred_at' => 'fecha del gasto', 'invoice_id' => 'recibo',
         'method' => 'método', 'monthly_rent_minor' => 'renta mensual', 'name' => 'nombre', 'notes' => 'notas', 'occurred_at' => 'fecha',

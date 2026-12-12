@@ -20,7 +20,7 @@ git clone https://github.com/franco77/RentoraFx.git /var/www/rentora
 
 cd /var/www/rentora
 npm ci
-npm run build
+npm run build:node
 
 cd backend
 composer install --no-dev --optimize-autoloader
@@ -55,7 +55,7 @@ En la raiz, cree `.env.local` para el panel:
 NEXT_PUBLIC_API_URL=https://api.tu-dominio.com/api/v1
 ```
 
-Vuelva a ejecutar `npm run build` despues de definir esa variable, ya que se incorpora a la compilacion del frontend.
+Vuelva a ejecutar `npm run build:node` despues de definir esa variable, ya que se incorpora a la compilacion del frontend.
 
 ## 3. Migraciones, cache y permisos
 
@@ -150,7 +150,7 @@ Para actualizar una version publicada:
 cd /var/www/rentora
 git pull --ff-only origin main
 npm ci
-npm run build
+npm run build:node
 
 cd backend
 composer install --no-dev --optimize-autoloader
@@ -163,6 +163,10 @@ sudo systemctl restart rentora-web
 ## 7. Seguridad y operacion
 
 - Mantenga `APP_DEBUG=false` en produccion y genere un `APP_KEY` unico.
+- Active la verificacion en dos pasos en las cuentas administrativas, desde **Mi perfil**.
+- No cambie `APP_KEY` sin mas: cifra documentos de identidad y claves de verificacion. Para rotarla, ponga la anterior en `APP_PREVIOUS_KEYS`; los codigos de recuperacion dejaran de valer y habra que generarlos de nuevo.
+- Si el unico administrador pierde el movil y los codigos, ejecute `php artisan rentora:reset-two-factor correo@dominio.com` en `backend`.
+- La verificacion depende de la hora del servidor: mantenga activo NTP.
 - Use contrasenas largas para PostgreSQL, SMTP y cuentas administrativas; no las copie al repositorio.
 - Restrinja PostgreSQL y Redis a la red privada/local y active firewall para exponer solo SSH, HTTP y HTTPS.
 - Realice copias diarias verificadas de PostgreSQL (por ejemplo con `pg_dump`) y de `storage/app`; pruebe restauraciones periodicamente.

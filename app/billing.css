@@ -45,3 +45,23 @@
   .billing-figures-inline { padding-inline: 0; }
   .report-property-table tfoot th, .report-property-table tfoot td { padding-inline: 14px; }
 }
+
+.two-factor-modal { width: min(560px, 100%); }
+.two-factor-text { margin: 0 0 14px; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
+.two-factor-text strong { color: var(--ink); }
+.two-factor-note { margin: 12px 0 0; }
+.two-factor-setup { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+/* Siempre sobre blanco: los lectores de QR fallan con el tema oscuro. */
+.two-factor-setup img { border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.two-factor-secret { margin-bottom: 16px; padding: 9px 11px; display: block; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); font-size: var(--text-sm); line-height: 1.6; user-select: all; }
+.two-factor-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.two-factor-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.recovery-codes { margin: 0 0 14px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
+.recovery-codes code { color: var(--ink); font-size: var(--text-md); }
+.account-security-callout .account-security-actions { display: flex; flex-flow: row wrap; gap: 8px; }
+
+@media (max-width: 560px) {
+  .two-factor-setup { grid-template-columns: 1fr; }
+  .two-factor-setup img { justify-self: center; }
+}
+@media (max-width: 720px) { .account-security-callout .account-security-actions { grid-column: 2; } }

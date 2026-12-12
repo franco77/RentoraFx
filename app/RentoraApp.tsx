@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   Eye,
@@ -122,6 +122,15 @@ import {
   getApiKeys,
   createApiKey,
   deleteApiKey,
+  completeTwoFactor,
+  getTwoFactorStatus,
+  startTwoFactor,
+  confirmTwoFactor,
+  regenerateRecoveryCodes,
+  disableTwoFactor,
+  getProtectedAccounts,
+  resetAccountTwoFactor,
+  type TwoFactorActions,
 } from "./api";
 
 const STORAGE_KEY = "rentora_session";
@@ -234,6 +243,25 @@ export default function RentoraApp() {
 
     void loadPortfolio(session.access_token).catch(() => persist(null));
   }, [session, loadPortfolio, persist]);
+
+  const token = session?.access_token ?? "";
+  const twoFactor = useMemo<TwoFactorActions>(() => ({
+    load: () => getTwoFactorStatus(token),
+    start: (password) => startTwoFactor(token, password),
+    confirm: async (code) => {
+      // Activarla cierra las demás sesiones; esta continúa con credenciales nuevas.
+      const { recovery_codes, ...next } = await confirmTwoFactor(token, code);
+      persist(next);
+      return recovery_codes;
+    },
+    regenerate: (password, code) => regenerateRecoveryCodes(token, password, code),
+    disable: async (password, code) => {
+      await disableTwoFactor(token, password, code);
+      if (session) persist({ ...session, user: { ...session.user, two_factor_enabled: false } });
+    },
+  }), [persist, session, token]);
+  const handleLoadProtectedAccounts = useCallback(() => getProtectedAccounts(token), [token]);
+  const handleResetTwoFactor = useCallback((userId: string, password: string) => resetAccountTwoFactor(token, userId, password), [token]);
 
   const handleLoadCalendarEvents = useCallback(async (range: { from: string; to: string }) => {
     if (!session) return;
@@ -646,6 +674,9 @@ export default function RentoraApp() {
       onUpdateMyProfile={handleUpdateMyProfile}
       onUpdateMyAccount={handleUpdateMyAccount}
       onChangePassword={handleChangePassword}
+      twoFactor={twoFactor}
+      onLoadProtectedAccounts={handleLoadProtectedAccounts}
+      onResetTwoFactor={handleResetTwoFactor}
       onCreateInvitation={handleCreateInvitation}
       invitations={invitations}
       onLoadInvitations={handleLoadInvitations}
@@ -668,14 +699,33 @@ function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+
+  const restart = () => {
+    setChallenge(null);
+    setCode("");
+    setPassword("");
+    setUseRecovery(false);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setLoading(true);
     setError("");
     try {
-      onAuthenticated(await login(email, password));
+      if (challenge) {
+        const { access_token, refresh_token, token_type, expires_in, user } = await completeTwoFactor(challenge, code);
+        onAuthenticated({ access_token, refresh_token, token_type, expires_in, user });
+        return;
+      }
+      const result = await login(email, password);
+      if ("two_factor_required" in result) setChallenge(result.challenge_token);
+      else onAuthenticated(result);
     } catch (caught) {
+      setCode("");
+      if (challenge && caught instanceof ApiError && caught.status === 401) restart();
       if (caught instanceof ApiError) {
         const validation = caught.body.errors
           ? Object.values(caught.body.errors).flat()[0]
@@ -718,7 +768,30 @@ function LoginScreen({
         </div>
       </section>
       <section className="auth-panel">
-        <form className="auth-card" onSubmit={submit}>
+        {challenge ? <form className="auth-card" onSubmit={submit}>
+          <div className="auth-card-icon"><ShieldCheck size={24} /></div>
+          <span>VERIFICACIÓN EN DOS PASOS</span>
+          <h2>{useRecovery ? "Usa un código de recuperación" : "Escribe el código de tu móvil"}</h2>
+          <p>{useRecovery ? "Cada código guardado sirve una sola vez." : "Abre tu aplicación de autenticación y copia el código de 6 dígitos de Rentora."}</p>
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <label className="form-label" htmlFor="two-factor-login-code">{useRecovery ? "Código de recuperación" : "Código de 6 dígitos"}</label>
+          <input
+            key={useRecovery ? "recovery" : "totp"}
+            id="two-factor-login-code"
+            className="form-control auth-code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            inputMode={useRecovery ? "text" : "numeric"}
+            maxLength={useRecovery ? 20 : 7}
+            autoComplete="one-time-code"
+            autoFocus
+            required
+          />
+          <button className="auth-submit" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={18} /> Verificando…</> : "Verificar y entrar"}</button>
+          <button type="button" className="link-button" onClick={() => { setUseRecovery(!useRecovery); setCode(""); setError(""); }}>{useRecovery ? "Usar el código del móvil" : "No tengo el móvil"}</button>
+          <button type="button" className="link-button" onClick={() => { restart(); setError(""); }}>Volver</button>
+          {useRecovery && <small className="auth-help">Si tampoco tienes los códigos, pide a un administrador que quite la verificación de tu cuenta.</small>}
+        </form> : <form className="auth-card" onSubmit={submit}>
           <div className="auth-card-icon">
             <Building2 size={24} />
           </div>
@@ -779,7 +852,7 @@ function LoginScreen({
           </button>
           <a className="link-button" href="/forgot-password">Olvidé mi contraseña</a>
           <small className="auth-help">API local: Laravel + PostgreSQL</small>
-        </form>
+        </form>}
       </section>
     </main>
   );

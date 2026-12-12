@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Activity,
@@ -64,6 +64,9 @@ import TicketFormModal from "./TicketFormModal";
 import TicketDetailModal from "./TicketDetailModal";
 import TenantSelfProfileModal from "./TenantSelfProfileModal";
 import ChangePasswordModal from "./ChangePasswordModal";
+import TwoFactorModal from "./TwoFactorModal";
+import ProtectedAccounts from "./ProtectedAccounts";
+import type { ProtectedAccount, TwoFactorActions } from "./api";
 import AccountProfileModal from "./AccountProfileModal";
 import AccessFormModal from "./AccessFormModal";
 import CalendarEventModal from "./CalendarEventModal";
@@ -206,6 +209,9 @@ type RentalDashboardProps = {
   onLoadCalendarEvents: (range: { from: string; to: string }) => Promise<void>;
   onUpdateMyProfile: (payload: TenantSelfProfilePayload) => Promise<void>;
   onUpdateMyAccount: (payload: AccountProfilePayload) => Promise<void>;
+  twoFactor: TwoFactorActions;
+  onLoadProtectedAccounts: () => Promise<ProtectedAccount[]>;
+  onResetTwoFactor: (userId: string, password: string) => Promise<void>;
   onChangePassword: (payload: { current_password: string; password: string; password_confirmation: string }) => Promise<void>;
   onCreateInvitation: (payload: { name: string; email: string; role: "owner" | "tenant" }) => Promise<{ data: { id: string; expires_at: string; email_delivered: boolean; activation_url?: string | null } }>;
   invitations: ApiInvitation[] | null;
@@ -1916,6 +1922,7 @@ function SettingsView({
   apiKeys,
   onCreateApiKey,
   onRevokeApiKey,
+  protectedAccounts,
 }: {
   organization: AuthUser["organization"];
   settings: GlobalSettings;
@@ -1933,6 +1940,7 @@ function SettingsView({
   apiKeys?: ApiKey[] | null;
   onCreateApiKey?: (payload: { name: string; scope: "read" | "read_write" }) => Promise<{ data: ApiKey & { token: string } }>;
   onRevokeApiKey?: (id: string) => Promise<void>;
+  protectedAccounts: ReactNode;
 }) {
   const [accent, setAccent] = useState(settings.appearance?.accent ?? "#3874ff");
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(settings.appearance?.logo_data_url ?? null);
@@ -2438,6 +2446,7 @@ function SettingsView({
           {isAdmin && <div className="info-banner mt-3"><span className="banner-icon"><KeyRound size={18} /></span><div><strong>Claves API</strong><p>Conecta una app o integración externa sin compartir contraseñas. Las claves de lectura no pueden modificar datos.</p></div><button type="button" className="btn-save-property" onClick={() => setAccessForm("api_key")}><Plus size={15} /> Crear clave</button></div>}
           {isAdmin && newApiToken && <div className="alert alert-warning mt-3 mb-0" role="alert"><strong>Guarda esta clave ahora.</strong> No volverá a mostrarse.<code className="d-block text-break mt-2">{newApiToken}</code></div>}
           {isAdmin && <div className="audit-log-list api-key-list mb-3">{apiKeys === null ? <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando claves API…</div> : activeApiKeys.length === 0 ? <div className="audit-log-empty">Aún no hay integraciones activas.</div> : activeApiKeys.map((key) => <div className="api-key-row" key={key.id}><span className="api-key-icon"><KeyRound size={16} /></span><div className="api-key-details"><div className="api-key-title"><strong>{key.name}</strong><span className={key.scope === "read" ? "api-key-scope read" : "api-key-scope write"}>{key.scope === "read" ? "Solo lectura" : "Lectura y escritura"}</span></div><div className="api-key-meta"><code title={key.prefix}>{key.prefix}…</code><span aria-hidden="true">·</span><small>{key.last_used_at ? `Último uso ${new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date(key.last_used_at))}` : "Sin uso todavía"}</small></div></div><button type="button" className="btn-revoke-api" onClick={() => { if (onRevokeApiKey) void onRevokeApiKey(key.id); }}>Revocar</button></div>)}</div>}
+          {isAdmin && protectedAccounts}
           <div className="audit-log-head"><strong>Actividad reciente</strong><small>Solo administradores y propietarios pueden consultar este historial.</small></div>
           {isAdmin && <div className="audit-log-list mb-3">{invitations === null ? <div className="audit-log-empty"><LoaderCircle className="spin" size={16} /> Cargando invitaciones…</div> : invitations.filter((invite) => !invite.accepted_at).length === 0 ? <div className="audit-log-empty">No hay invitaciones pendientes.</div> : invitations.filter((invite) => !invite.accepted_at).map((invite) => <div className="audit-log-row" key={invite.id}><div><strong>{invite.name} · {invite.role === "owner" ? "Propietario" : "Inquilino"}</strong><small>{invite.email} · vence {new Intl.DateTimeFormat("es-ES", { dateStyle: "medium" }).format(new Date(invite.expires_at))}</small></div><button type="button" className="btn-cancel" onClick={() => void onRevokeInvitation(invite.id)}>Revocar</button></div>)}</div>}
           <div className="audit-log-list">
@@ -2458,6 +2467,7 @@ function SettingsView({
                 "lease.terminated": "Contrato finalizado", "lease.closed": "Contrato cerrado en su fecha", "lease.rent_adjusted": "Renta actualizada", "lease.rent_adjustment_removed": "Actualización de renta quitada",
                 "payment.reported": "Pago comunicado por el inquilino", "payment.confirmed": "Pago comunicado confirmado", "payment.rejected": "Pago comunicado rechazado",
                 "payment.created": "Pago registrado", "payment.voided": "Pago anulado", "payment.refunded": "Pago reembolsado", "payment.online_confirmed": "Pago en línea confirmado", "invoice.charge_added": "Cargo añadido a un recibo", "invoice.charge_removed": "Cargo quitado de un recibo", "billing.late_fee_applied": "Recargo por mora aplicado", "deposit.received": "Depósito cobrado", "deposit.deduction": "Deducción del depósito", "deposit.returned": "Depósito devuelto", "deposit.voided": "Movimiento de depósito anulado", "expense.created": "Gasto registrado", "expense.updated": "Gasto actualizado", "expense.deleted": "Gasto eliminado",
+                "auth.password_changed": "Contraseña cambiada", "auth.profile_updated": "Perfil actualizado", "auth.two_factor_enabled": "Verificación en dos pasos activada", "auth.two_factor_disabled": "Verificación en dos pasos desactivada", "auth.two_factor_reset": "Verificación en dos pasos quitada por un administrador", "auth.recovery_codes_regenerated": "Códigos de recuperación renovados", "auth.recovery_code_used": "Acceso con código de recuperación",
                 "ticket.created": "Ticket creado", "ticket.updated": "Ticket actualizado", "ticket.message_created": "Mensaje de ticket enviado",
                 "document.created": "Documento subido", "document.downloaded": "Documento descargado", "document.deleted": "Documento eliminado", "settings.updated": "Configuración actualizada",
               };
@@ -2559,6 +2569,9 @@ export default function RentalDashboard({
   onUpdateMyProfile,
   onUpdateMyAccount,
   onChangePassword,
+  twoFactor,
+  onLoadProtectedAccounts,
+  onResetTwoFactor,
   onCreateInvitation,
   invitations,
   onLoadInvitations,
@@ -2607,6 +2620,7 @@ export default function RentalDashboard({
   const [tenantProfileOpen, setTenantProfileOpen] = useState(false);
   const [accountProfileOpen, setAccountProfileOpen] = useState(false);
   const [passwordEditorOpen, setPasswordEditorOpen] = useState(false);
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
@@ -3116,7 +3130,7 @@ export default function RentalDashboard({
           )}
           {page === "calendario" && <CalendarView user={user} events={calendarEvents} onEdit={setCalendarEditor} onLoad={onLoadCalendarEvents} />}
           {page === "reportes" && <ReportsView user={user} onLoadOwnerStatement={onLoadOwnerStatement} onDownloadOwnerStatement={onDownloadOwnerStatement} summary={summary} expenses={liveExpenses} properties={liveProperties} contracts={liveContracts} suppliers={liveSuppliers} onExport={exportFinancialReport} />}
-          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} />}
+          {page === "configuracion" && <SettingsView organization={user.organization} settings={globalSettings} auditLogs={auditLogs} notifications={notifications} onRetryNotification={onRetryNotification} onSendTestNotification={onSendTestNotification} onSave={onSaveSettings} notify={notify} isAdmin={user.role === "admin"} onCreateInvitation={onCreateInvitation} invitations={invitations} onLoadInvitations={onLoadInvitations} onRevokeInvitation={onRevokeInvitation} apiKeys={apiKeys} onCreateApiKey={onCreateApiKey} onRevokeApiKey={onRevokeApiKey} protectedAccounts={user.role === "admin" ? <ProtectedAccounts currentUserId={user.id} onLoad={onLoadProtectedAccounts} onReset={onResetTwoFactor} notify={notify} /> : null} />}
         </div>
       </main>
 
@@ -3360,9 +3374,12 @@ export default function RentalDashboard({
           user={user}
           onClose={() => setTenantProfileOpen(false)}
           onSubmit={saveMyProfile}
+          onChangePassword={() => { setTenantProfileOpen(false); setPasswordEditorOpen(true); }}
+          onOpenTwoFactor={() => { setTenantProfileOpen(false); setTwoFactorOpen(true); }}
         />
       )}
-      {accountProfileOpen && user.role !== "tenant" && <AccountProfileModal user={user} onClose={() => setAccountProfileOpen(false)} onSubmit={async (payload) => { await onUpdateMyAccount(payload); notify("Perfil actualizado correctamente"); }} onChangePassword={() => { setAccountProfileOpen(false); setPasswordEditorOpen(true); }} />}
+      {accountProfileOpen && user.role !== "tenant" && <AccountProfileModal user={user} onClose={() => setAccountProfileOpen(false)} onSubmit={async (payload) => { await onUpdateMyAccount(payload); notify("Perfil actualizado correctamente"); }} onChangePassword={() => { setAccountProfileOpen(false); setPasswordEditorOpen(true); }} onOpenTwoFactor={() => { setAccountProfileOpen(false); setTwoFactorOpen(true); }} />}
+      {twoFactorOpen && <TwoFactorModal actions={twoFactor} onClose={() => setTwoFactorOpen(false)} notify={notify} />}
       {passwordEditorOpen && <ChangePasswordModal onClose={() => setPasswordEditorOpen(false)} onSubmit={async (payload) => { await onChangePassword(payload); notify("Contraseña actualizada correctamente"); }} />}
       {toast && (
         <div className="app-toast">

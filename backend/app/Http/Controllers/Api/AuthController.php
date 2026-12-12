@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AuthSession;
 use App\Services\JwtService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Throwable;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly JwtService $jwt) {}
+    public function __construct(private readonly JwtService $jwt, private readonly AuthSession $session) {}
 
     public function login(Request $request): JsonResponse
     {
@@ -45,12 +46,14 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'Las credenciales no son válidas.']);
         }
 
+        // Con la verificación en dos pasos activa, la contraseña sola no abre sesión.
+        if ($user->hasTwoFactorEnabled()) {
+            return response()->json(['two_factor_required' => true, ...$this->jwt->issueChallenge($user)]);
+        }
+
         $user->forceFill(['last_login_at' => now()])->save();
 
-        return response()->json([
-            ...$this->jwt->issue($user),
-            'user' => $this->userPayload($user),
-        ]);
+        return response()->json($this->session->open($user));
     }
 
     public function refresh(Request $request): JsonResponse
@@ -71,15 +74,12 @@ class AuthController extends Controller
             return response()->json(['message' => 'El token de renovación no es válido.'], 401);
         }
 
-        return response()->json([
-            ...$this->jwt->issue($user),
-            'user' => $this->userPayload($user),
-        ]);
+        return response()->json($this->session->open($user));
     }
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->userPayload($request->user()->load(['organization', 'tenantProfile']))]);
+        return response()->json(['data' => $this->session->user($request->user()->load(['organization', 'tenantProfile']))]);
     }
 
     public function updateMyProfile(Request $request): JsonResponse
@@ -115,7 +115,7 @@ class AuthController extends Controller
             $this->auditProfileUpdate($request, $user, $before);
         });
 
-        return response()->json(['data' => $this->userPayload($user->fresh()->load(['organization', 'tenantProfile']))]);
+        return response()->json(['data' => $this->session->user($user->fresh()->load(['organization', 'tenantProfile']))]);
     }
 
     public function updateMyAccount(Request $request): JsonResponse
@@ -140,7 +140,7 @@ class AuthController extends Controller
         $user->update($userUpdate);
         $this->auditAccountProfileUpdate($request, $user, $before);
 
-        return response()->json(['data' => $this->userPayload($user->fresh()->load(['organization', 'tenantProfile']))]);
+        return response()->json(['data' => $this->session->user($user->fresh()->load(['organization', 'tenantProfile']))]);
     }
 
     public function changePassword(Request $request): JsonResponse
@@ -164,8 +164,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Contraseña actualizada correctamente. Se cerraron las demás sesiones.',
-            ...$this->jwt->issue($user),
-            'user' => $this->userPayload($user->load(['organization', 'tenantProfile'])),
+            ...$this->session->open($user),
         ]);
     }
 
@@ -193,20 +192,6 @@ class AuthController extends Controller
         DB::table('password_reset_tokens')->where('email', mb_strtolower($data['email']))->delete();
 
         return response()->json(['message' => 'Contraseña restablecida correctamente.']);
-    }
-
-    private function userPayload(User $user): array
-    {
-        return [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'role' => $user->role,
-            'phone' => $user->phone,
-            'avatar_data_url' => $user->avatar_data_url,
-            'organization' => $user->organization,
-            'tenant_profile' => $user->role === 'tenant' ? $user->tenantProfile?->only(['preferred_channel', 'emergency_contact']) : null,
-        ];
     }
 
     private function auditProfileUpdate(Request $request, User $user, array $before): void

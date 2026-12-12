@@ -46,6 +46,10 @@ class User extends Authenticatable
         'remember_token',
         'token_version',
         'created_by',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
+        'two_factor_last_step',
     ];
 
     /**
@@ -59,6 +63,10 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'last_login_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'array',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_step' => 'integer',
         ];
     }
 
@@ -81,6 +89,16 @@ class User extends Authenticatable
     public function revokeSessions(): void
     {
         $this->forceFill(['token_version' => (int) $this->token_version + 1])->save();
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_confirmed_at !== null;
+    }
+
+    public function recoveryCodesLeft(): int
+    {
+        return count($this->two_factor_recovery_codes ?? []);
     }
 
     public function organization(): BelongsTo

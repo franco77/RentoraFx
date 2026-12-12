@@ -2,6 +2,7 @@
 
 **Plataforma web para administrar propiedades en alquiler: contratos, cobros, gastos, mantenimiento e inquilinos en un solo lugar.**
 
+[![Pruebas](https://github.com/franco77/RentoraFx/actions/workflows/ci.yml/badge.svg)](https://github.com/franco77/RentoraFx/actions/workflows/ci.yml)
 ![Laravel 12](https://img.shields.io/badge/Laravel-12-FF2D20?logo=laravel&logoColor=white)
 ![PHP 8.2+](https://img.shields.io/badge/PHP-8.2+-777BB4?logo=php&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
@@ -59,6 +60,7 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 **Administración**
 - Tres roles: administrador, propietario e inquilino, cada uno con su propia vista.
 - Moneda, país, impuestos, logotipo, color corporativo y tema claro u oscuro.
+- Verificación en dos pasos opcional con aplicación de autenticación y códigos de recuperación.
 - Claves API con permisos de lectura o escritura, y auditoría de acciones.
 
 ## Capturas
@@ -230,7 +232,11 @@ php artisan test
 
 # Panel (compila y prueba), desde la raíz
 npm test
+npm run typecheck
+npm run lint
 ```
+
+GitHub Actions ejecuta todo esto en cada subida a `main` y en cada pull request, con PHP 8.2 y 8.5 sobre SQLite y PostgreSQL. Otro flujo semanal revisa si alguna dependencia tiene vulnerabilidades conocidas.
 
 ## Estructura del proyecto
 
