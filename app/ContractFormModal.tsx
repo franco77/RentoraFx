@@ -15,6 +15,7 @@ import type {
 } from "./api";
 import { describeTaxes } from "./billingLabels";
 import { amountStep } from "./regions";
+import { GuarantorFields, readGuarantors } from "./GuarantorFields";
 
 type ContractFormModalProps = {
   contract: ApiContract | null;
@@ -107,6 +108,7 @@ export default function ContractFormModal({
         conditions || noticeDays
           ? { ...(noticeDays ? { notice_days: noticeDays } : {}), ...(conditions ? { conditions } : {}) }
           : undefined,
+      guarantors: readGuarantors(form),
       status,
     };
 
@@ -284,6 +286,7 @@ export default function ContractFormModal({
             </select>
             {!isDraft && <small>Quedó fijado al activar el contrato.</small>}
           </div>
+          <GuarantorFields initial={contract?.guarantors ?? []} />
           <div className="field-group field-span-3">
             <label htmlFor="contract-conditions">Condiciones</label>
             <textarea id="contract-conditions" name="conditions" rows={3} defaultValue={contract?.terms?.conditions ?? ""} placeholder="Condiciones especiales, inventario, renovación o cláusulas acordadas." />

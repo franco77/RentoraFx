@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Lease;
+use App\Models\LeaseGuarantor;
 use App\Models\Organization;
 use App\Support\ContractClauses;
 use App\Support\Money;
@@ -20,12 +21,15 @@ class ContractPdfService
             'property.owner',
             'tenant.tenantProfile',
             'taxProfile',
+            'guarantors',
         ]);
 
         $template = ContractTemplateResolver::for($lease);
-        $owner = $lease->property->owner;
-        $landlord = $owner ? $this->identity->person($owner) : ['name' => $organization->legal_name ?: $organization->name, 'tax_id' => $organization->tax_id, 'address' => $organization->address, 'email' => null, 'phone' => $organization->phone];
+        $landlord = $this->identity->landlord($lease);
         $customer = $this->identity->person($lease->tenant);
+        if (($template['built_in'] ?? false) && $lease->guarantors->isNotEmpty()) {
+            $template['clauses'][] = ContractClauses::guarantee();
+        }
         $values = $this->variables($lease, $landlord, $customer);
 
         return PdfLayout::render('pdf.contract', [
@@ -33,6 +37,7 @@ class ContractPdfService
             'organization' => $organization,
             'landlord' => $landlord,
             'customer' => $customer,
+            'guarantors' => $lease->guarantors->map(fn (LeaseGuarantor $guarantor) => ['name' => $guarantor->name, 'tax_id' => $guarantor->document_number, 'address' => $guarantor->address, 'email' => $guarantor->email, 'phone' => $guarantor->phone])->all(),
             'idLabel' => data_get($settings, 'tax.id_label') ?: 'Identificación fiscal',
             'title' => $template['title'],
             'usesBuiltInText' => $template['built_in'] ?? false,
@@ -65,6 +70,7 @@ class ContractPdfService
             'inquilino' => $customer['name'],
             'id_inquilino' => $customer['tax_id'],
             'domicilio_inquilino' => $customer['address'],
+            'fiadores' => $lease->guarantors->map(fn (LeaseGuarantor $guarantor) => $guarantor->name.($guarantor->document_number ? " ({$guarantor->document_number})" : ''))->join(', ', ' y ') ?: 'sin fiadores',
             'propiedad' => $property->name,
             'direccion' => collect([$property->address_line, trim("{$property->postal_code} {$property->city}"), $property->region])->filter()->join(', '),
             'ciudad' => $property->city,

@@ -25,6 +25,12 @@ class FiscalIdentity
         return ['issuer' => $issuer, 'customer' => $this->person($lease->tenant, $lease->property->country)];
     }
 
+    /** Quien figura como arrendador en el contrato y en las actas, aunque facture la organización. */
+    public function landlord(Lease $lease): array
+    {
+        return $lease->property->owner ? $this->person($lease->property->owner) : $this->organization($lease);
+    }
+
     /** @return array{title: ?string, legal_text: ?string, id_label: ?string} Textos del documento tal como se configuran hoy. */
     public function documentTexts(string $organizationId): array
     {

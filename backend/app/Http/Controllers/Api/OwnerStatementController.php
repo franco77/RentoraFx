@@ -36,6 +36,7 @@ class OwnerStatementController extends Controller
             'organization' => $organization,
             'period' => CarbonImmutable::parse("{$statement['month']}-01")->locale('es')->translatedFormat('F \d\e Y'),
             'money' => fn (int $minor) => EventNotifier::money($minor, $statement['currency']),
+            'methods' => ['cash' => 'efectivo', 'bank_transfer' => 'transferencia', 'card' => 'tarjeta', 'direct_debit' => 'domiciliación'],
             'generatedAt' => now($organization->timezone)->format('d/m/Y H:i'),
         ], $settings)->download("liquidacion-{$statement['month']}.pdf");
     }

@@ -8,13 +8,6 @@
         .clause { margin-bottom: 6pt; }
         .clause.whole { page-break-inside: avoid; }
         .clause h3 { color: #141824; font-size: 8pt; page-break-after: avoid; }
-        .signatures { margin-top: 14pt; page-break-inside: avoid; }
-        .signatures h2 { margin-top: 0; }
-        .signatures table { margin-top: 10pt; }
-        .signatures .gap { width: 8%; }
-        .signatures .space { height: 46pt; border-bottom: .75pt solid #5d667a; }
-        .signatures .signer { padding-top: 4pt; }
-        .signatures .date { padding-top: 9pt; }
         .notice { margin-top: 12pt; color: #5d667a; font-size: 6.5pt; page-break-inside: avoid; }
         .compact { font-size: 7.5pt; line-height: 1.32; }
         .compact h1 { margin: 9pt 0 7pt; font-size: 13pt; }
@@ -41,6 +34,15 @@
             </td>
             @endforeach
         </tr>
+        @foreach (array_chunk($guarantors, 2) as $pair)
+        <tr>
+            @foreach ($pair as $party)
+            <td colspan="{{ count($pair) === 2 ? 3 : 6 }}">
+                @include('pdf.partials.party', ['role' => 'Fiador'])
+            </td>
+            @endforeach
+        </tr>
+        @endforeach
         <tr>
             <td colspan="6">
                 <div class="label">Propiedad arrendada</div>
@@ -72,15 +74,7 @@
     <section class="signatures">
         <h2>Aceptación y firma</h2>
         <p class="text">Las partes manifiestan haber leído y comprendido el contenido del contrato, aceptando sus condiciones. Se firma por duplicado o mediante el procedimiento electrónico habilitado, quedando cada parte en posesión de una copia.</p>
-        <table>
-            <tr><td class="space"></td><td class="gap"></td><td class="space"></td></tr>
-            <tr>
-                @foreach (['Arrendador' => $landlord, 'Inquilino' => $customer] as $role => $party)
-                @if (! $loop->first)<td class="gap"></td>@endif
-                <td class="signer"><strong>{{ $party['name'] }}</strong><div class="muted">{{ $role }}</div><div class="date">Lugar y fecha:</div></td>
-                @endforeach
-            </tr>
-        </table>
+        @include('pdf.partials.signers', ['signers' => [['Arrendador', $landlord['name']], ['Inquilino', $customer['name']], ...array_map(fn ($party) => ['Fiador', $party['name']], $guarantors)], 'date' => true])
     </section>
 
     @if ($usesBuiltInText)<p class="notice">Nota de uso: esta plantilla refleja los datos registrados en Rentora. Antes de su firma definitiva debe revisarse su adecuación a la legislación y a las circunstancias particulares del país de la propiedad.</p>@endif

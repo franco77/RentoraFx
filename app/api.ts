@@ -546,8 +546,64 @@ export type OwnerStatement = {
   month: string;
   currency: string;
   owner: { id: string; name: string; email: string };
-  properties: (StatementAmounts & { id: string; code: string; name: string; fee_percent: number })[];
+  /** La comisión es nula cuando el mes reúne cobros con porcentajes distintos. */
+  properties: (StatementAmounts & { id: string; code: string; name: string; fee_percent: number | null })[];
   totals: StatementAmounts;
+  settlement: { previous_minor: number; paid_minor: number; settled_later_minor: number; pending_minor: number };
+  payouts: (Omit<OwnerPayoutPayload, "month" | "owner_id"> & { id: string; voided_at?: string | null })[];
+};
+
+export type OwnerPayoutPayload = {
+  month: string;
+  owner_id: string;
+  amount_minor: number;
+  paid_at: string;
+  method: "cash" | "bank_transfer" | "card" | "direct_debit" | "other";
+  reference?: string | null;
+  notes?: string | null;
+};
+
+export type HandoverType = "check_in" | "check_out";
+export type HandoverCondition = "new" | "good" | "fair" | "damaged" | "missing";
+export type HandoverPhoto = ApiPropertyPhoto & { handover_item_id: string | null };
+
+export type HandoverPayload = {
+  occurred_on: string;
+  keys: string | null;
+  observations: string | null;
+  readings: { name: string; value: string | null }[];
+  items: { id?: string; area: string; name: string; quantity: number; condition: HandoverCondition; notes: string | null }[];
+};
+
+export type HandoverReport = Omit<HandoverPayload, "items" | "readings"> & {
+  id: string;
+  lease_id: string;
+  type: HandoverType;
+  status: "draft" | "final";
+  readings: HandoverPayload["readings"] | null;
+  items: (HandoverPayload["items"][number] & {
+    id: string;
+    /** Solo en la salida: cómo estaba en la entrega. */
+    initial: { item_id: string; quantity: number; condition: HandoverCondition; notes: string | null } | null;
+  })[];
+  photos: HandoverPhoto[];
+  response: "accepted" | "objected" | null;
+  response_comments: string | null;
+  responded_at: string | null;
+};
+
+/** Las operaciones devuelven todas las actas del contrato, ya actualizadas. */
+export type HandoverActions = {
+  load: (contractId: string) => Promise<HandoverReport[]>;
+  create: (contractId: string, type: HandoverType) => Promise<HandoverReport[]>;
+  save: (contractId: string, reportId: string, payload: HandoverPayload) => Promise<HandoverReport[]>;
+  remove: (contractId: string, reportId: string) => Promise<HandoverReport[]>;
+  finalize: (contractId: string, reportId: string) => Promise<HandoverReport[]>;
+  reopen: (contractId: string, reportId: string) => Promise<HandoverReport[]>;
+  respond: (contractId: string, reportId: string, accepted: boolean, comments?: string) => Promise<HandoverReport[]>;
+  uploadPhoto: (reportId: string, photo: File, itemId?: string) => Promise<void>;
+  removePhoto: (contractId: string, reportId: string, photoId: string) => Promise<HandoverReport[]>;
+  download: (report: HandoverReport, contractCode: string) => Promise<void>;
 };
 
 export type DepositMovementPayload = {
@@ -718,6 +774,8 @@ export type TicketUpdatePayload = Pick<TicketPayload, "priority"> & {
   expense_tax_minor?: number;
 };
 
+export type Guarantor = { name: string; document_number?: string | null; email?: string | null; phone?: string | null; address?: string | null };
+
 export type ApiContract = {
   id: string;
   code: string;
@@ -737,6 +795,7 @@ export type ApiContract = {
   currency: string;
   terms?: { notice_days?: number; conditions?: string } | null;
   previous_lease_id?: string | null;
+  guarantors: Guarantor[];
   original_end_date?: string | null;
   terminated_on?: string | null;
   termination_reason?: string | null;
@@ -796,6 +855,7 @@ export type ContractPayload = {
   contract_template_id?: string | null;
   currency?: string;
   terms?: { notice_days?: number; conditions?: string };
+  guarantors?: Guarantor[];
   status: "draft" | "active" | "terminated";
 };
 
@@ -1490,6 +1550,51 @@ export async function downloadOwnerStatement(token: string, month: string, owner
   link.download = `liquidacion-${month}.pdf`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function recordOwnerPayout(token: string, payload: OwnerPayoutPayload): Promise<{ data: OwnerStatement }> {
+  return request("/owner-payouts", { method: "POST", body: JSON.stringify(payload) }, token);
+}
+
+export function voidOwnerPayout(token: string, payoutId: string): Promise<{ data: OwnerStatement }> {
+  return request(`/owner-payouts/${payoutId}`, { method: "DELETE" }, token);
+}
+
+export function handoverActions(token: string): HandoverActions {
+  const load = async (contractId: string) => (await request<{ data: HandoverReport[] }>(`/contracts/${contractId}/handovers`, {}, token)).data;
+  // Se vuelve a consultar por contrato: en una renovación, la entrega puede ser de otro.
+  const send = async (contractId: string, path: string, method: string, body?: object) => {
+    await request(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) }, token);
+    return load(contractId);
+  };
+  return {
+    load,
+    create: (contractId, type) => send(contractId, `/contracts/${contractId}/handovers`, "POST", { type }),
+    save: (contractId, reportId, payload) => send(contractId, `/handovers/${reportId}`, "PUT", payload),
+    remove: (contractId, reportId) => send(contractId, `/handovers/${reportId}`, "DELETE"),
+    finalize: (contractId, reportId) => send(contractId, `/handovers/${reportId}/finalize`, "POST"),
+    reopen: (contractId, reportId) => send(contractId, `/handovers/${reportId}/reopen`, "POST"),
+    respond: (contractId, reportId, accepted, comments) => send(contractId, `/handovers/${reportId}/respond`, "POST", { accepted, comments }),
+    uploadPhoto: async (reportId, photo, itemId) => {
+      const form = new FormData();
+      form.append("photo", photo);
+      if (itemId) form.append("item_id", itemId);
+      await request(`/handovers/${reportId}/photos`, { method: "POST", body: form }, token);
+    },
+    removePhoto: (contractId, reportId, photoId) => send(contractId, `/handovers/${reportId}/photos/${photoId}`, "DELETE"),
+    download: async (report, contractCode) => {
+      const response = await fetch(`${API_BASE_URL}/handovers/${report.id}/report.pdf`, {
+        headers: { Accept: "application/pdf", Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => ({})));
+      const url = URL.createObjectURL(await response.blob());
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = `acta-${report.type === "check_out" ? "salida" : "entrega"}-${contractCode.toLowerCase()}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  };
 }
 
 const taxQuery = (filters: TaxReportFilters) => new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();

@@ -34,5 +34,13 @@ h2 { margin: 14pt 0 6pt; color: #141824; font-size: 10pt; line-height: 1.2; page
 .totals .due td { padding: 6pt 8pt; border-top: 1.5pt solid {{ $accent }}; color: #141824; font-size: 10pt; font-weight: bold; }
 .totals .balance td { border-top: .5pt solid #cfd4de; font-weight: bold; }
 .note { margin-top: 10pt; color: #5d667a; font-size: 7pt; white-space: pre-line; }
+/* Bloque de firmas: no se parte entre páginas. */
+.signatures { margin-top: 14pt; page-break-inside: avoid; }
+.signatures h2 { margin-top: 0; }
+.signatures table { margin-top: 10pt; }
+.signatures .gap { width: 8%; }
+.signatures .space { height: 46pt; border-bottom: .75pt solid #5d667a; }
+.signatures .signer { padding-top: 4pt; }
+.signatures .date { padding-top: 9pt; }
 .paid { color: #137333; }
 .overdue { color: #b42318; }

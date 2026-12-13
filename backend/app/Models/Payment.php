@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends BaseModel
 {
+    protected $hidden = ['management_fee_percent'];
+
     protected function casts(): array
     {
         return ['paid_at' => 'datetime', 'reversed_at' => 'datetime'];

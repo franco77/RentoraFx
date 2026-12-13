@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Property;
 use App\Models\PropertyPhoto;
 use App\Services\AuditTrail;
+use App\Services\PhotoFiles;
 use App\Services\PropertyPhotoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -19,16 +19,9 @@ class PropertyPhotoController extends Controller
     public function __construct(private readonly PropertyPhotoStorage $storage, private readonly AuditTrail $audit) {}
 
     /** Público pero firmado: solo se llega con un enlace emitido por la API a quien puede ver la propiedad. */
-    public function show(PropertyPhoto $photo, string $size): StreamedResponse
+    public function show(PropertyPhoto $photo, string $size, PhotoFiles $files): StreamedResponse
     {
-        $key = $size === 'thumbnail' ? $photo->thumbnail_key : $photo->storage_key;
-        abort_unless(Storage::disk('local')->exists($key), 404);
-
-        return Storage::disk('local')->response($key, null, [
-            'Content-Type' => 'image/jpeg',
-            'Cache-Control' => 'private, max-age=10800, immutable',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $files->response($size === 'thumbnail' ? $photo->thumbnail_key : $photo->storage_key);
     }
 
     public function store(Request $request, string $property): JsonResponse

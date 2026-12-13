@@ -16,10 +16,16 @@
 <body>
 @include('pdf.partials.letterhead', ['title' => 'Liquidación al propietario', 'reference' => \Illuminate\Support\Str::ucfirst($period)])
 
+@php
+    // Sin pagos registrados la liquidación se muestra como siempre, sin saldos.
+    $payouts = collect($statement['payouts'])->whereNull('voided_at');
+    $settled = $payouts->isNotEmpty() || $statement['settlement']['previous_minor'] !== 0;
+@endphp
+
 <main>
     <table class="facts"><tr>
         <td colspan="2"><div class="label">Propietario</div><strong>{{ $statement['owner']['name'] }}</strong><div>{{ $statement['owner']['email'] }}</div></td>
-        <td><div class="label">Total a liquidar</div><strong class="net">{{ $money($statement['totals']['net_minor']) }}</strong></td>
+        <td>@if ($settled)<div class="label">Pendiente de pagar</div><strong class="net">{{ $money($statement['settlement']['pending_minor']) }}</strong>@else<div class="label">Total a liquidar</div><strong class="net">{{ $money($statement['totals']['net_minor']) }}</strong>@endif</td>
     </tr></table>
 
     <h2>Resumen</h2>
@@ -46,6 +52,28 @@
             </tr>
         </tbody>
     </table>
+
+    @if ($settled)
+    <section class="whole">
+    <h2>Pagos al propietario</h2>
+    <table class="lines movements">
+        <thead><tr><th class="date">Fecha</th><th>Concepto</th><th class="amount">Importe</th></tr></thead>
+        <tbody>
+        @if ($statement['settlement']['previous_minor'] !== 0)
+            <tr><td></td><td>Saldo de meses anteriores</td><td class="amount">{{ $money($statement['settlement']['previous_minor']) }}</td></tr>
+        @endif
+            <tr><td></td><td>A liquidar este mes</td><td class="amount">{{ $money($statement['totals']['net_minor']) }}</td></tr>
+        @foreach ($payouts as $payout)
+            <tr><td>{{ $payout->paid_at->format('d/m/Y') }}</td><td>Pago por {{ $methods[$payout->method] ?? 'otro medio' }}{{ $payout->reference ? ', '.$payout->reference : '' }}</td><td class="amount">{{ $money(-$payout->amount_minor) }}</td></tr>
+        @endforeach
+        @if ($statement['settlement']['settled_later_minor'] !== 0)
+            <tr><td></td><td>Incluido en pagos de meses posteriores</td><td class="amount">{{ $money(-$statement['settlement']['settled_later_minor']) }}</td></tr>
+        @endif
+            <tr class="total"><td></td><td>{{ $statement['settlement']['pending_minor'] < 0 ? 'A favor del administrador' : 'Pendiente de pagar' }}</td><td class="amount">{{ $money(abs($statement['settlement']['pending_minor'])) }}</td></tr>
+        </tbody>
+    </table>
+    </section>
+    @endif
 
     @foreach ($statement['properties'] as $property)
         @continue($property['movements'] === [])

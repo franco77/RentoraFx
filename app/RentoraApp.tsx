@@ -120,6 +120,10 @@ import {
   removeRentAdjustment,
   getOwnerStatement,
   downloadOwnerStatement,
+  handoverActions,
+  recordOwnerPayout,
+  voidOwnerPayout,
+  type OwnerPayoutPayload,
   type PaymentReportPayload,
   type RentAdjustmentPayload,
   addInvoiceCharge,
@@ -469,6 +473,9 @@ export default function RentoraApp() {
   const handleLoadOwnerStatement = async (month: string, ownerId?: string) => (await getOwnerStatement(session.access_token, month, ownerId)).data;
   const handleDownloadOwnerStatement = (month: string, ownerId?: string) => downloadOwnerStatement(session.access_token, month, ownerId);
 
+  const handleRecordOwnerPayout = async (payload: OwnerPayoutPayload) => (await recordOwnerPayout(session.access_token, payload)).data;
+  const handleVoidOwnerPayout = async (payoutId: string) => (await voidOwnerPayout(session.access_token, payoutId)).data;
+
   const handleAddInvoiceCharge = async (invoiceId: string, payload: InvoiceChargePayload) => {
     await addInvoiceCharge(session.access_token, invoiceId, payload);
     await loadPortfolio(session.access_token);
@@ -698,6 +705,9 @@ export default function RentoraApp() {
       onRemoveRentAdjustment={handleRemoveRentAdjustment}
       onLoadOwnerStatement={handleLoadOwnerStatement}
       onDownloadOwnerStatement={handleDownloadOwnerStatement}
+      onRecordOwnerPayout={handleRecordOwnerPayout}
+      onVoidOwnerPayout={handleVoidOwnerPayout}
+      handovers={handoverActions(session.access_token)}
       onAddInvoiceCharge={handleAddInvoiceCharge}
       onRemoveInvoiceCharge={handleRemoveInvoiceCharge}
       onLoadDeposit={handleLoadDeposit}

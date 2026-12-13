@@ -13,12 +13,14 @@ use App\Http\Controllers\Api\ElectronicInvoicingCallbackController;
 use App\Http\Controllers\Api\ElectronicInvoicingController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialReportController;
+use App\Http\Controllers\Api\HandoverController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\LandlordController;
 use App\Http\Controllers\Api\LeaseController;
 use App\Http\Controllers\Api\LeaseLifecycleController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OwnerPayoutController;
 use App\Http\Controllers\Api\OwnerStatementController;
 use App\Http\Controllers\Api\PaymentCheckoutController;
 use App\Http\Controllers\Api\PaymentController;
@@ -42,6 +44,9 @@ Route::prefix('v1')->group(function () {
     Route::get('property-photos/{photo}/{size}', [PropertyPhotoController::class, 'show'])
         ->whereUuid('photo')->whereIn('size', ['full', 'thumbnail'])
         ->middleware('signed:relative')->name('property-photos.show');
+    Route::get('handover-photos/{photo}/{size}', [HandoverController::class, 'photo'])
+        ->whereUuid('photo')->whereIn('size', ['full', 'thumbnail'])
+        ->middleware('signed:relative')->name('handover-photos.show');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:20,1');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
@@ -86,6 +91,8 @@ Route::prefix('v1')->group(function () {
         Route::patch('notifications/{notification}/read', [NotificationController::class, 'markRead']);
         Route::get('reports/owner-statement', [OwnerStatementController::class, 'show']);
         Route::get('reports/owner-statement.pdf', [OwnerStatementController::class, 'download']);
+        Route::post('owner-payouts', [OwnerPayoutController::class, 'store']);
+        Route::delete('owner-payouts/{payout}', [OwnerPayoutController::class, 'destroy'])->whereUuid('payout');
         Route::get('reports/financial.csv', [FinancialReportController::class, 'download']);
         Route::get('reports/taxes', [TaxReportController::class, 'show']);
         Route::get('reports/taxes.csv', [TaxReportController::class, 'download']);
@@ -122,6 +129,18 @@ Route::prefix('v1')->group(function () {
         Route::post('contracts/{lease}/rent-adjustments', [LeaseLifecycleController::class, 'storeAdjustment']);
         Route::delete('contracts/{lease}/rent-adjustments/{adjustment}', [LeaseLifecycleController::class, 'destroyAdjustment']);
         Route::get('contracts/{lease}/pdf', [LeaseController::class, 'downloadPdf']);
+        Route::get('contracts/{lease}/handovers', [HandoverController::class, 'index'])->whereUuid('lease');
+        Route::post('contracts/{lease}/handovers', [HandoverController::class, 'store'])->whereUuid('lease');
+        Route::prefix('handovers/{report}')->whereUuid('report')->group(function () {
+            Route::put('/', [HandoverController::class, 'update']);
+            Route::delete('/', [HandoverController::class, 'destroy']);
+            Route::post('finalize', [HandoverController::class, 'finalize']);
+            Route::post('reopen', [HandoverController::class, 'reopen']);
+            Route::post('respond', [HandoverController::class, 'respond']);
+            Route::post('photos', [HandoverController::class, 'storePhoto']);
+            Route::delete('photos/{photo}', [HandoverController::class, 'destroyPhoto'])->whereUuid('photo');
+            Route::get('report.pdf', [HandoverController::class, 'pdf']);
+        });
         Route::apiResource('contracts', LeaseController::class);
         Route::get('documents', [DocumentController::class, 'index']);
         Route::post('documents', [DocumentController::class, 'store']);

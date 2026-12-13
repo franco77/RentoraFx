@@ -48,6 +48,16 @@ class Lease extends BaseModel
         return $this->hasMany(DepositMovement::class);
     }
 
+    public function guarantors(): HasMany
+    {
+        return $this->hasMany(LeaseGuarantor::class)->orderBy('position');
+    }
+
+    public function handoverReports(): HasMany
+    {
+        return $this->hasMany(HandoverReport::class);
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);

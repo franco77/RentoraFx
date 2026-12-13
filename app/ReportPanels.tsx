@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Download, LoaderCircle, ShieldCheck } from "lucide-react";
-import type { ApiContract, ApiProperty, AuthUser, OwnerStatement } from "./api";
+import type { ApiContract, ApiProperty, AuthUser, OwnerPayoutPayload, OwnerStatement } from "./api";
 import { formatMoney, todayKey } from "./billingLabels";
+import OwnerPayouts from "./OwnerPayouts";
 
 function recentMonths(count: number) {
   const [year, month] = todayKey().split("-").map(Number);
@@ -21,9 +22,11 @@ type OwnerStatementPanelProps = {
   properties: ApiProperty[] | null;
   onLoad: (month: string, ownerId?: string) => Promise<OwnerStatement>;
   onDownload: (month: string, ownerId?: string) => Promise<void>;
+  onRecordPayout: (payload: OwnerPayoutPayload) => Promise<OwnerStatement>;
+  onVoidPayout: (payoutId: string) => Promise<OwnerStatement>;
 };
 
-export function OwnerStatementPanel({ user, properties, onLoad, onDownload }: OwnerStatementPanelProps) {
+export function OwnerStatementPanel({ user, properties, onLoad, onDownload, onRecordPayout, onVoidPayout }: OwnerStatementPanelProps) {
   const isAdmin = user.role === "admin";
   const months = recentMonths(12);
   const owners = [...new Map((properties ?? []).flatMap((property) => property.owner ? [[property.owner.id, property.owner] as const] : [])).values()]
@@ -80,7 +83,7 @@ export function OwnerStatementPanel({ user, properties, onLoad, onDownload }: Ow
             <tbody>
               {statement.properties.map((row) => (
                 <tr key={row.id}>
-                  <td className="report-property-name"><strong>{row.name}</strong><small>{row.code}, comisión del {row.fee_percent.toLocaleString("es-ES")} %</small></td>
+                  <td className="report-property-name"><strong>{row.name}</strong><small>{row.code}, {row.fee_percent === null ? "comisión variable" : `comisión del ${row.fee_percent.toLocaleString("es-ES")} %`}</small></td>
                   <td>{money(row.income_minor)}</td><td>{money(row.fee_minor)}</td><td>{money(row.expenses_minor)}</td>
                   <td className={row.net_minor < 0 ? "amount-negative" : ""}>{money(row.net_minor)}</td>
                 </tr>
@@ -89,6 +92,15 @@ export function OwnerStatementPanel({ user, properties, onLoad, onDownload }: Ow
             <tfoot><tr><th scope="row">Total</th><td>{money(statement.totals.income_minor)}</td><td>{money(statement.totals.fee_minor)}</td><td>{money(statement.totals.expenses_minor)}</td><td>{money(statement.totals.net_minor)}</td></tr></tfoot>
           </table>
         </div>
+      )}
+      {statement && (isAdmin || statement.payouts.length > 0 || statement.settlement.previous_minor !== 0) && (
+        <OwnerPayouts
+          key={key}
+          statement={statement}
+          canManage={isAdmin}
+          onRecord={async (payload) => setResult({ key, statement: await onRecordPayout(payload) })}
+          onVoid={async (payoutId) => setResult({ key, statement: await onVoidPayout(payoutId) })}
+        />
       )}
     </article>
   );

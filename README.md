@@ -40,6 +40,8 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Actualización de la renta por porcentaje o importe, con historial y aviso al inquilino.
 - Finalización anticipada con liquidación previa: saldo, importe a favor y depósito retenido.
 - Control del depósito: cobro, deducciones, devolución y traspaso a la renovación.
+- Fiadores en el contrato, con sus datos y su firma en el PDF.
+- Actas de entrega y de salida con inventario, contadores, llaves y fotos. La de salida se compara con la de entrega, y el inquilino las acepta u objeta desde su portal.
 - Documentos privados vinculados a contratos, propiedades, inquilinos e incidencias.
 
 **Cobros y gastos**
@@ -50,6 +52,7 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Anulación de pagos manuales y reembolso de pagos en línea, con motivo y registro en la auditoría.
 - Pagos comunicados por el inquilino con justificante, que el gestor confirma o rechaza.
 - Liquidación mensual al propietario en PDF, con comisión de gestión y gastos.
+- Registro de los pagos al propietario, con el saldo pendiente de meses anteriores.
 - Deuda por antigüedad e inquilino.
 - Gastos por propiedad y proveedor, flujo de caja, rentabilidad y exportación a CSV.
 
@@ -61,7 +64,7 @@ Rentora responde cada día a las preguntas de quien administra alquileres: qué 
 - Factura electrónica en UBL 2.1 (EN 16931, Peppol BIS 3.0 o general), con notas de crédito totales y parciales. Se descarga o se envía a un proveedor autorizado mediante una [conexión documentada](docs/ELECTRONIC_INVOICING.md).
 
 **Documentos en PDF**
-- Contratos, recibos, liquidaciones al propietario, facturas electrónicas y notas de crédito con un diseño común, el logotipo y el color de la organización.
+- Contratos, recibos, actas, liquidaciones al propietario, facturas electrónicas y notas de crédito con un diseño común, el logotipo y el color de la organización.
 - Contrato en dos formatos: detallado o compacto. Con las cláusulas iniciales, el compacto cabe en una hoja.
 - Los recibos muestran impuestos, pagos, saldo pendiente y, si lo hay, el importe pagado de más.
 
@@ -283,8 +286,10 @@ La [guía de despliegue](docs/DEPLOYMENT.md) explica la instalación en un VPS c
 
 - Los reembolsos en línea son siempre por el importe completo del pago.
 - Un contrato que llega a su vencimiento deja de generar recibos, y el inmueble sigue como alquilado hasta que se finaliza o se renueva.
-- La liquidación al propietario se calcula al consultarla. Registrar o confirmar después un pago con fecha de un mes anterior cambia la liquidación de ese mes.
-- La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos, con el porcentaje vigente al consultar.
+- La liquidación al propietario se calcula al consultarla. Registrar o confirmar después un cobro o un gasto con fecha de un mes anterior cambia la liquidación de ese mes; si ya se pagó, la diferencia pasa al saldo del mes siguiente.
+- El saldo con el propietario se arrastra desde el primer mes con un pago registrado. Los meses anteriores se consideran liquidados fuera de Rentora. Rentora anota el pago, no hace la transferencia.
+- La comisión de gestión se aplica sobre todo lo cobrado, incluidos impuestos y cargos. Se usa el porcentaje vigente hasta que se paga la liquidación; entonces queda fijado.
+- Aceptar un acta en el portal deja constancia de quién y cuándo, pero no es una firma electrónica. El PDF incluye espacio para firmarla a mano.
 - Rentora aplica los impuestos y textos que se configuran, pero no trae las normas de ningún país ni las comprueba. Conviene revisarlos con un asesor local.
 - Rentora no firma ni presenta facturas ante ninguna administración: lo hace un proveedor autorizado de cada país, que normalmente necesita un adaptador a su API. No genera formatos nacionales propios, como CFDI en México o Facturae en España.
 - Los XML cumplen el esquema de UBL 2.1, pero no se han validado con las reglas de negocio de EN 16931 y Peppol. Compruébalos en el entorno de pruebas del proveedor antes de emitir facturas reales.

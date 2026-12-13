@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -90,11 +91,12 @@ class LeaseController extends Controller
                 $this->ensurePropertyCanBeRented($property);
             }
             $lease = Lease::create([
-                ...$data,
+                ...Arr::except($data, 'guarantors'),
                 'organization_id' => $request->user()->organization_id,
                 'tenant_id' => $tenant->id,
                 'currency' => strtoupper($data['currency'] ?? $request->user()->organization->currency),
             ]);
+            $this->syncGuarantors($lease, $data['guarantors'] ?? []);
             if ($lease->status === 'active') {
                 $property->update(['status' => 'rented']);
                 $this->invoiceGenerator->generateThrough($lease);
@@ -139,10 +141,14 @@ class LeaseController extends Controller
                 $this->ensurePropertyCanBeRented($property, $record->id);
             }
             $record->update([
-                ...$data,
+                ...Arr::except($data, 'guarantors'),
                 'tenant_id' => $tenant->id,
                 'currency' => strtoupper($data['currency'] ?? $request->user()->organization->currency),
             ]);
+            // Omitirlos conserva los que hay: puede haber integraciones que no conocen este campo.
+            if (array_key_exists('guarantors', $data)) {
+                $this->syncGuarantors($record, $data['guarantors']);
+            }
             $record->refresh();
 
             if ($record->status === 'active') {
@@ -163,6 +169,9 @@ class LeaseController extends Controller
         $record = $this->visibleQuery($request->user())->findOrFail($lease);
         if ($record->status !== 'draft' || $record->invoices()->exists()) {
             return response()->json(['message' => 'Solo se pueden eliminar contratos en borrador sin recibos generados.'], 422);
+        }
+        if ($record->handoverReports()->exists()) {
+            return response()->json(['message' => 'Elimina antes el acta de entrega de este contrato.'], 422);
         }
         $before = $this->payload($this->loadLease($record));
 
@@ -231,6 +240,7 @@ class LeaseController extends Controller
                 'terms' => $original->terms,
                 'status' => 'draft',
             ]);
+            $this->syncGuarantors($renewal, $original->guarantors->toArray());
             $this->audit($request, 'lease.renewal_draft_created', $renewal, null, [
                 'previous_lease_id' => $original->id,
                 'previous_code' => $original->code,
@@ -355,6 +365,12 @@ class LeaseController extends Controller
             'tenant_id' => ['required', 'uuid'],
             'currency' => ['nullable', 'string', 'size:3'],
             'terms' => ['nullable', 'array'],
+            'guarantors' => ['sometimes', 'array', 'max:4'],
+            'guarantors.*.name' => ['required', 'string', 'max:160'],
+            'guarantors.*.document_number' => ['nullable', 'string', 'max:60'],
+            'guarantors.*.email' => ['nullable', 'email', 'max:160'],
+            'guarantors.*.phone' => ['nullable', 'string', 'max:40'],
+            'guarantors.*.address' => ['nullable', 'string', 'max:255'],
             'tax_profile_id' => ['nullable', 'uuid', Rule::exists('tax_profiles', 'id')->where('organization_id', $request->user()->organization_id)],
             'contract_template_id' => ['nullable', 'uuid', Rule::exists('contract_templates', 'id')->where('organization_id', $request->user()->organization_id)],
         ]);
@@ -370,6 +386,14 @@ class LeaseController extends Controller
         }
 
         return $data;
+    }
+
+    private function syncGuarantors(Lease $lease, array $guarantors): void
+    {
+        $lease->guarantors()->delete();
+        foreach (array_values($guarantors) as $position => $guarantor) {
+            $lease->guarantors()->create([...Arr::only($guarantor, ['name', 'document_number', 'email', 'phone', 'address']), 'position' => $position]);
+        }
     }
 
     private function financialTermsChanged(Lease $lease, array $data): bool
@@ -427,6 +451,7 @@ class LeaseController extends Controller
             'invoices.payments.documents:id,payment_id,name',
             'invoices.lines:id,invoice_id,electronic_document_id,type,description,unit_amount_minor,tax_rate,taxes,total_minor',
             'invoices.electronicDocuments' => fn ($query) => $query->visibleTo(request()->user())->select(ElectronicDocument::SUMMARY)->orderBy('created_at')->orderBy('code'),
+            'guarantors',
             'rentAdjustments' => fn ($query) => $query->orderBy('effective_from'),
         ];
     }
@@ -464,6 +489,7 @@ class LeaseController extends Controller
             'contract_template_id' => $lease->contract_template_id,
             'currency' => $lease->currency,
             'terms' => $lease->terms,
+            'guarantors' => $lease->guarantors->map(fn ($guarantor) => $isTenant ? $guarantor->only(['name']) : $guarantor->toArray())->all(),
             'previous_lease_id' => $lease->previous_lease_id,
             'original_end_date' => $lease->original_end_date,
             'terminated_on' => $lease->terminated_on,
@@ -493,6 +519,9 @@ class LeaseController extends Controller
 
     private function audit(Request $request, string $action, Lease $lease, ?array $before, ?array $after): void
     {
+        // Del fiador la auditoría solo guarda el nombre: sus datos personales están cifrados en su tabla.
+        $withoutPersonalData = fn (?array $data) => isset($data['guarantors']) ? [...$data, 'guarantors' => array_column($data['guarantors'], 'name')] : $data;
+        [$before, $after] = [$withoutPersonalData($before), $withoutPersonalData($after)];
         DB::table('audit_logs')->insert([
             'id' => (string) Str::uuid(),
             'organization_id' => $request->user()->organization_id,

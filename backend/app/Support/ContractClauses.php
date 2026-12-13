@@ -14,6 +14,7 @@ class ContractClauses
         'inquilino' => 'Nombre o razón social del inquilino',
         'id_inquilino' => 'Documento del inquilino',
         'domicilio_inquilino' => 'Domicilio del inquilino',
+        'fiadores' => 'Nombre e identificación de los fiadores',
         'propiedad' => 'Nombre de la propiedad',
         'direccion' => 'Dirección completa de la propiedad',
         'ciudad' => 'Ciudad de la propiedad',
@@ -42,6 +43,12 @@ class ContractClauses
             ['title' => 'Incumplimiento y mora', 'body' => 'El impago o incumplimiento de obligaciones podrá dar lugar a las acciones previstas en este contrato y en la legislación aplicable. Penalización configurada: {{mora}}.'],
             ['title' => 'Comunicaciones', 'body' => 'Las partes aceptan como válidas las comunicaciones enviadas a los datos registrados y el historial del portal, sin perjuicio de los requisitos formales exigidos por la normativa para determinadas notificaciones.'],
         ];
+    }
+
+    /** Se añade al texto inicial cuando el contrato tiene fiadores. Las plantillas propias escriben la suya. */
+    public static function guarantee(): array
+    {
+        return ['title' => 'Fianza personal', 'body' => 'Responde ante el arrendador del cumplimiento de las obligaciones de pago del inquilino derivadas de este contrato, con el alcance y los límites que establezca la legislación aplicable: {{fiadores}}.'];
     }
 
     /** @return list<string> Variables escritas en el texto que no existen. */
